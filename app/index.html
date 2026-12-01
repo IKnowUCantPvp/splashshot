@@ -1144,6 +1144,7 @@ function srHold(m) {
 }
 function srNudge(m, d) {
   if (sr.val[m - 1] === null) { toast(`Ramp motor ${m} first`); return; }
+  if (sr.ramping && sr.motor === m) { clearTimeout(sr.timer); sr.ramping = false; }   // a nudge ends the ramp
   sr.val[m - 1] = Math.max(0, r1(sr.val[m - 1] + d * 0.1));
   if (sr.spinning === m || sr.spinning === 3) srSendMotor(m);
   srShow();
