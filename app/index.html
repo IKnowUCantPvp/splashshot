@@ -82,6 +82,9 @@
   @keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.8); } 100% { box-shadow: 0 0 0 24px rgba(34,197,94,0); } }
   .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--green); color: #052e16; font-weight: 800; padding: 12px 20px; border-radius: 14px; font-size: 18px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 20; }
   .toast.show { opacity: 1; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
+  .modal.show { display: flex; }
+  .modal-box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; max-width: 380px; width: 100%; font-size: 15px; }
   .help { font-size: 13px; color: var(--mute); }
   .help b { color: var(--text); }
   code { background: #0c1426; padding: 1px 5px; border-radius: 4px; }
@@ -334,6 +337,8 @@
   </section>
 </main>
 <div class="toast" id="toast"></div>
+<div class="modal" id="modal"><div class="modal-box"><div id="modalMsg"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="b" id="modalNo">Cancel</button><button class="b primary" id="modalYes">Yes</button></div></div></div>
 
 <script src="mqtt.min.js"></script>
 <script src="common.js"></script>
@@ -513,13 +518,22 @@ function startGame() {
   render();
 }
 
-function toggleCup(n) {
+// in-page yes/no box (native confirm() pop-ups don't show in every browser view)
+function ask(msg) {
+  return new Promise((resolve) => {
+    $("modalMsg").textContent = msg; $("modal").classList.add("show");
+    const done = (v) => { $("modal").classList.remove("show"); $("modalYes").onclick = $("modalNo").onclick = null; resolve(v); };
+    $("modalYes").onclick = () => done(true); $("modalNo").onclick = () => done(false);
+  });
+}
+
+async function toggleCup(n) {
   if (game.hits[n - 1]) {
-    if (!confirm(`Put cup ${n} back in play?`)) return;
+    if (!(await ask(`Put cup ${n} back in play?`))) return;
     game.hits[n - 1] = false; game.endedAt = null;
     trayCmd(`h${n} 0`);
   } else {
-    if (!confirm(`Mark cup ${n} as hit?`)) return;
+    if (!(await ask(`Mark cup ${n} as hit?`))) return;
     game.hits[n - 1] = true;
     if (hitsCount() === 6) game.endedAt = Date.now();
     trayCmd(`h${n} 1`);
@@ -874,10 +888,10 @@ document.addEventListener("change", (e) => {
   if (el.dataset.trimpow) { cal.trims[+el.dataset.trimpow].pow = +el.value || 0; calChanged(); }
 });
 ["cDist", "cSpace", "cFacing", "cTurn", "cCenter", "cMode", "cW2", "cP0", "cP1", "cP2", "cSpin", "cStop"].forEach((id) => $(id).addEventListener("change", readCalInputs));
-$("btnClearTrims").onclick = () => { if (!confirm("Clear every cup's angle and power trim?")) return; for (const n of CUPS) cal.trims[n] = { deg: 0, pow: 0 }; renderCalTable(true); calChanged(); };
+$("btnClearTrims").onclick = async () => { if (!(await ask("Clear every cup's angle and power trim?"))) return; for (const n of CUPS) cal.trims[n] = { deg: 0, pow: 0 }; renderCalTable(true); calChanged(); };
 
 $("btnStop").onclick = () => { wheelsOn = false; launcherCmd("x"); if (auto.on) autoPause("STOP pressed."); toast("STOP sent"); };
-$("btnStart").onclick = () => { if (hitsCount() && !game.endedAt && !confirm("Start a new game? The current score resets.")) return; startGame(); };
+$("btnStart").onclick = () => { startGame(); toast("New game - hands off while it zeros"); };
 $("btnZero").onclick = $("btnZero2").onclick = () => { trayCmd("z"); toast("Zeroing - hands off"); };
 $("btnLedCheck").onclick = () => trayCmd("i");
 $("btnDetect").onclick = () => trayCmd("d");
@@ -895,8 +909,8 @@ $("btnLeft").onclick = () => launcherCmd("j " + (-cal.turnSign));
 $("btnRight").onclick = () => launcherCmd("j " + cal.turnSign);
 $("btnGoDeg").onclick = () => launcherCmd("a " + (+$("aimDeg").value || 0));
 $("aimDeg").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnGoDeg").click(); });
-$("btnSetCenter").onclick = () => { if (confirm("Is the launcher pointing straight at the middle of the tray right now?")) { launcherCmd("z"); $("aimDeg").value = 0; } };
-$("btnFlipDir").onclick = () => { if (confirm("Flip the turret direction? Do this with the turret at 0°.")) launcherCmd("f"); };
+$("btnSetCenter").onclick = async () => { if (await ask("Is the launcher pointing straight at the middle of the tray right now?")) { launcherCmd("z"); $("aimDeg").value = 0; } };
+$("btnFlipDir").onclick = async () => { if (await ask("Flip the turret direction? Do this with the turret at 0°.")) launcherCmd("f"); };
 
 // flywheels: one slider per motor, live while spinning
 let wheelsOn = false, wheelsOnAt = 0, wheelTimer = null;
