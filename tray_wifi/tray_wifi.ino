@@ -60,8 +60,8 @@ int  dtPin[3] = {-1, -1, -1}, sckPin[3] = {-1, -1, -1};
 bool sensorOK[3] = {false, false, false};
 long base[3], raw[3], lastRaw[3];
 unsigned long lastRead[3], aboveSince[3], calmSince[3];
-unsigned long settleUntil[3] = {0, 0, 0};    // after power-on / zero: follow the reading, don't count hits
-const unsigned long SETTLE_MS = 3000;
+int settleLeft[3] = {0, 0, 0};    // after power-on / zero: follow this many readings (~10/s) before counting hits
+const int SETTLE_READS = 40;      // counts readings, not time, so a long Wi-Fi join can't use it up
 bool hit[3] = {false, false, false};          // this board detected a ball (latched until new game)
 bool disturbed[3] = {false, false, false};
 bool appGreen[3] = {false, false, false};     // what the app says each LED should be
@@ -140,7 +140,7 @@ void zeroCup(int p) {
   for (int k = 0; k < 5; k++) if (readCell(p, v, 400) && !junk(v)) { sum += v; n++; }
   if (n) { base[p] = sum / n; raw[p] = lastRaw[p] = base[p]; }
   lastRead[p] = millis(); aboveSince[p] = 0; disturbed[p] = false;
-  settleUntil[p] = millis() + SETTLE_MS;
+  settleLeft[p] = SETTLE_READS;
   stateDirty = true;
 }
 
@@ -208,7 +208,7 @@ void updateCup(int p) {
   lastRaw[p] = raw[p]; raw[p] = v;
 
   // just powered on or zeroed: load cells drift while they warm up, so track it instead of calling it a hit
-  if ((long)(settleUntil[p] - millis()) > 0) { base[p] += (v - base[p]) / 4; aboveSince[p] = 0; return; }
+  if (settleLeft[p] > 0) { settleLeft[p]--; base[p] += (v - base[p]) / 4; aboveSince[p] = 0; return; }
 
   long thr   = cfg.thr[p];
   long delta = v - base[p];
@@ -239,7 +239,8 @@ void updateCup(int p) {
     }
   } else {
     aboveSince[p] = 0;
-    if (labs(delta) < thr / 2) base[p] += delta / DRIFT_DIV;   // follow slow drift
+    // follow slow drift: small changes, and (once ball-calibrated) any change in the NON-ball direction
+    if (d < thr / 2) base[p] += delta / DRIFT_DIV;
   }
 }
 
