@@ -41,6 +41,7 @@
   button.warn { background: #3a1414; border-color: #6b1f1f; color: #fecaca; }
   button.big { padding: 13px 18px; font-size: 16px; }
   button.sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+  button.arrow { width: 84px; height: 84px; font-size: 34px; border-radius: 18px; }
   input, select { background: #0c1426; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 14px; }
   input[type=number] { width: 92px; }
   input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); padding: 0; }
@@ -169,43 +170,49 @@
     <div class="grid2">
       <div class="card">
         <h2>Aim</h2>
-        <div class="row">
-          <input type="range" id="aimSlider" min="-25" max="25" step="0.5" value="0">
-          <b id="aimVal" class="mono" style="font-size:16px;min-width:64px;text-align:right">0.0°</b>
+        <div class="row" style="justify-content:center;gap:18px">
+          <button class="b arrow" id="btnLeft" title="Turn left 1°">◀</button>
+          <div style="text-align:center;min-width:110px">
+            <b id="aimNow" class="mono" style="font-size:30px">–</b>
+            <div class="small mute" id="aimMoving">turret angle</div>
+          </div>
+          <button class="b arrow" id="btnRight" title="Turn right 1°">▶</button>
         </div>
-        <div class="row small mute">Turret is at <b id="aimNow" class="mono">–</b>&nbsp;<span id="aimMoving"></span></div>
-        <div class="row">
-          <button class="b" data-jog="-5">−5°</button><button class="b" data-jog="-1">−1°</button>
-          <button class="b" data-jog="-0.5">−½°</button><button class="b" data-jog="0.5">+½°</button>
-          <button class="b" data-jog="1">+1°</button><button class="b" data-jog="5">+5°</button>
+        <div class="row" style="justify-content:center;margin-top:14px">
+          <input type="number" id="aimDeg" step="0.5" value="0" style="width:90px;font-size:16px"><span class="mute">°</span>
+          <button class="b primary" id="btnGoDeg">Go to angle</button>
         </div>
-        <div class="row">
-          <button class="b" id="btnCenter">Go to 0°</button>
-          <button class="b" id="btnSetCenter" title="Tells the launcher: the way you're pointing now is 0°">Set this as 0°</button>
-          <button class="b" id="btnFlipDir" title="If + turns the wrong way">Flip turret direction</button>
+        <div class="row small mute" style="justify-content:center;margin-top:14px">Each arrow tap turns 1°. 0° = straight at the tray.</div>
+        <div class="row" style="justify-content:center">
+          <button class="b sm" id="btnSetCenter" title="Tells the launcher: the way you're pointing now is 0°">Set this as 0°</button>
+          <button class="b sm" id="btnFlipDir" title="Do this at 0°">Arrows go the wrong way? Flip</button>
         </div>
-        <div class="row small mute">Before each session: jog until the launcher points straight at the tray's middle, then <b>Set this as 0°</b>.</div>
-        <h2 style="margin-top:14px">Aim at a cup</h2>
-        <div class="row" id="aimCupBtns"></div>
       </div>
       <div class="card">
         <h2>Flywheels</h2>
         <div class="row">
-          <label>Power</label><input type="number" id="powIn" value="1090">
-          <span class="mute small" id="powUnit">µs</span>
-          <span class="mute small">mode: <b id="powMode">us</b> (change on Calibrate)</span>
+          <label style="min-width:132px">Motor 1 <span class="small">(1000 KV)</span></label>
+          <input type="range" id="w1" min="1000" max="1300" step="5" value="1080">
+          <b class="mono" id="w1v" style="min-width:64px;text-align:right">1080 µs</b>
         </div>
         <div class="row">
-          <button class="b primary" id="btnSpin">Spin</button>
-          <button class="b warn" id="btnWheelsOff">Wheels off</button>
+          <label style="min-width:132px">Motor 2 <span class="small">(2200 KV)</span></label>
+          <input type="range" id="w2" min="1000" max="1250" step="5" value="1080">
+          <b class="mono" id="w2v" style="min-width:64px;text-align:right">1080 µs</b>
+        </div>
+        <div class="row">
+          <button class="b go big" id="btnWheelsOn">Spin</button>
+          <button class="b warn big" id="btnWheelsOff">Off</button>
+          <span class="small" id="wheelState"></span>
         </div>
         <div class="row small mono" id="wheelInfo">–</div>
+        <div class="row small mute">While spinning, a slider changes that motor's speed as you drag it. Motor 2 spins about 2× faster for the same setting, so it needs a lower one.</div>
         <h2 style="margin-top:14px">Fire</h2>
         <div class="row">
-          <button class="b go big" id="btnShoot" title="Aim at the slider angle, spin up, push the ball">Shoot (aim + spin + fire)</button>
+          <button class="b go big" id="btnShoot" title="Spin both motors at the slider settings, wait for spin-up, push the ball">Shoot (spin + fire)</button>
           <button class="b big" id="btnFire" title="Just push the ball now">Fire now</button>
         </div>
-        <div class="row small mute">Shoot spins the wheels for the spin-up time on Calibrate, then fires.</div>
+        <div class="row small mute">Shoot uses the two slider settings and the current angle, waits the spin-up time from Calibrate, then fires.</div>
         <h2 style="margin-top:14px">Pusher servo (D11)</h2>
         <div class="row">
           <label>Rest°</label><input type="number" id="svRest" value="20">
@@ -710,21 +717,16 @@ function renderAuto() {
 function renderLauncher() {
   const L = boards.L.state, live = boardLive("L");
   if (L) {
-    const lim = L.limit || 25;
-    const sl = $("aimSlider");
-    sl.min = -lim; sl.max = lim;
     $("aimNow").textContent = L.aim.toFixed(1) + "°";
-    $("aimMoving").textContent = L.moving ? "(moving to " + L.goal.toFixed(1) + "°)" : "";
+    $("aimMoving").textContent = L.moving ? "moving to " + L.goal.toFixed(1) + "°" : "turret angle";
+    for (const i of [0, 1]) { const sl = $("w" + (i + 1)); if (L.w[i].cap && +sl.max !== L.w[i].cap) sl.max = L.w[i].cap; }
+    if (L.w[0].m === "OFF" && L.w[1].m === "OFF" && wheelsOn && Date.now() - wheelsOnAt > 3000) wheelsOn = false;
     $("wheelInfo").textContent = L.w.map((w, i) => `W${i + 1}: ${w.m}${w.m !== "OFF" ? " " + w.tgt : ""} · ${w.rpm} rpm`).join("   |   ") + (live ? "" : "  (launcher offline)");
     if (document.activeElement !== $("svRest") && L.servo) { $("svRest").value = L.servo[0]; $("svPush").value = L.servo[1]; $("svMs").value = L.servo[2]; }
   } else {
     $("aimNow").textContent = "–"; $("wheelInfo").textContent = "Launcher hasn't reported yet.";
   }
-  $("powMode").textContent = cal.mode;
-  $("powUnit").textContent = powerUnit(cal.mode);
-  if (!$("aimCupBtns").childElementCount) {
-    $("aimCupBtns").innerHTML = CUPS.map((n) => `<button class="b sm" data-aimcup="${n}">Cup ${n}</button>`).join("");
-  }
+  $("wheelState").innerHTML = wheelsOn ? '<b style="color:var(--green)">spinning</b>' : '<span class="mute">off</span>';
 }
 
 function renderCells() {
@@ -786,7 +788,6 @@ function fillCalInputs() {
   $("cSpin").value = cal.spinMs; $("cStop").checked = !!cal.stopAfter;
   $("cUnit").textContent = powerUnit(cal.mode);
   $("cW2").style.display = $("cW2lab").style.display = cal.mode === "us" ? "" : "none";
-  if (!$("powIn").dataset.touched) $("powIn").value = cal.rowPower[1];
   renderCalTable(true);
 }
 
@@ -843,13 +844,12 @@ function showTab(name) {
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + name));
 }
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-goto],[data-cup],[data-jog],[data-aimcup],[data-zero],[data-ballcal],[data-swap],[data-calaim],[data-caltest],[data-caluse]");
+  const el = e.target.closest("[data-goto],[data-cup],[data-zero],[data-ballcal],[data-swap],[data-calaim],[data-caltest],[data-caluse]");
   if (!el) return;
   const d = el.dataset;
   if (d.goto) showTab(d.goto);
   else if (d.cup) toggleCup(+d.cup);
-  else if (d.jog) launcherCmd("j " + d.jog);
-  else if (d.aimcup || d.calaim) { const n = +(d.aimcup || d.calaim); const deg = cupTargets(cal)[n].deg; $("aimSlider").value = deg; $("aimVal").textContent = deg.toFixed(1) + "°"; launcherCmd("a " + deg); }
+  else if (d.calaim) { const deg = cupTargets(cal)[+d.calaim].deg; $("aimDeg").value = deg; launcherCmd("a " + deg); }
   else if (d.caltest) {
     const p = cupTargets(cal)[+d.caltest];
     launcherCmd(`${wheelCmd(cal, p.power)};shoot ${p.deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
@@ -876,7 +876,7 @@ document.addEventListener("change", (e) => {
 ["cDist", "cSpace", "cFacing", "cTurn", "cCenter", "cMode", "cW2", "cP0", "cP1", "cP2", "cSpin", "cStop"].forEach((id) => $(id).addEventListener("change", readCalInputs));
 $("btnClearTrims").onclick = () => { if (!confirm("Clear every cup's angle and power trim?")) return; for (const n of CUPS) cal.trims[n] = { deg: 0, pow: 0 }; renderCalTable(true); calChanged(); };
 
-$("btnStop").onclick = () => { launcherCmd("x"); if (auto.on) autoPause("STOP pressed."); toast("STOP sent"); };
+$("btnStop").onclick = () => { wheelsOn = false; launcherCmd("x"); if (auto.on) autoPause("STOP pressed."); toast("STOP sent"); };
 $("btnStart").onclick = () => { if (hitsCount() && !game.endedAt && !confirm("Start a new game? The current score resets.")) return; startGame(); };
 $("btnZero").onclick = $("btnZero2").onclick = () => { trayCmd("z"); toast("Zeroing - hands off"); };
 $("btnLedCheck").onclick = () => trayCmd("i");
@@ -890,15 +890,33 @@ $("modeSeg").addEventListener("click", (e) => {
 $("btnShootNext").onclick = () => { if (!auto.on) { autoStart(); if (auto.on && auto.phase === "load") autoShoot(); } else autoShoot(); };
 $("btnAutoPause").onclick = () => autoPause("Paused.");
 
-$("aimSlider").addEventListener("input", () => { $("aimVal").textContent = (+$("aimSlider").value).toFixed(1) + "°"; });
-$("aimSlider").addEventListener("change", () => launcherCmd("a " + $("aimSlider").value));
-$("btnCenter").onclick = () => { launcherCmd("h"); $("aimSlider").value = 0; $("aimVal").textContent = "0.0°"; };
-$("btnSetCenter").onclick = () => { if (confirm("Is the launcher pointing straight at the middle of the tray right now?")) { launcherCmd("z"); $("aimSlider").value = 0; $("aimVal").textContent = "0.0°"; } };
-$("btnFlipDir").onclick = () => launcherCmd("f");
-$("powIn").addEventListener("input", () => { $("powIn").dataset.touched = "1"; });
-$("btnSpin").onclick = () => launcherCmd(wheelCmd(cal, +$("powIn").value));
-$("btnWheelsOff").onclick = () => launcherCmd("off");
-$("btnShoot").onclick = () => launcherCmd(`${wheelCmd(cal, +$("powIn").value)};shoot ${$("aimSlider").value} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
+// aim: right arrow = launcher's right (turnSign says which sign that is)
+$("btnLeft").onclick = () => launcherCmd("j " + (-cal.turnSign));
+$("btnRight").onclick = () => launcherCmd("j " + cal.turnSign);
+$("btnGoDeg").onclick = () => launcherCmd("a " + (+$("aimDeg").value || 0));
+$("aimDeg").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnGoDeg").click(); });
+$("btnSetCenter").onclick = () => { if (confirm("Is the launcher pointing straight at the middle of the tray right now?")) { launcherCmd("z"); $("aimDeg").value = 0; } };
+$("btnFlipDir").onclick = () => { if (confirm("Flip the turret direction? Do this with the turret at 0°.")) launcherCmd("f"); };
+
+// flywheels: one slider per motor, live while spinning
+let wheelsOn = false, wheelsOnAt = 0, wheelTimer = null;
+const wv = (i) => Math.round(+$("w" + i).value);
+function showW() { $("w1v").textContent = wv(1) + " µs"; $("w2v").textContent = wv(2) + " µs"; LS.set("w", [wv(1), wv(2)]); }
+function sendWheels() { launcherCmd(`m1 ${wv(1)};m2 ${wv(2)}`); }
+for (const i of [1, 2]) $("w" + i).addEventListener("input", () => {
+  showW();
+  if (!wheelsOn) return;
+  clearTimeout(wheelTimer); wheelTimer = setTimeout(sendWheels, 120);
+});
+$("btnWheelsOn").onclick = () => { wheelsOn = true; wheelsOnAt = Date.now(); sendWheels(); render(); };
+$("btnWheelsOff").onclick = () => { wheelsOn = false; clearTimeout(wheelTimer); launcherCmd("off"); render(); };
+{ const w = LS.get("w", [1080, 1080]); $("w1").value = w[0]; $("w2").value = w[1]; showW(); }
+$("btnShoot").onclick = () => {
+  const L = boards.L.state, deg = L ? L.goal : 0;
+  wheelsOn = true; wheelsOnAt = Date.now();
+  launcherCmd(`m1 ${wv(1)};m2 ${wv(2)};shoot ${deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
+  if (cal.stopAfter) setTimeout(() => { wheelsOn = false; render(); }, cal.spinMs + 1500);
+};
 $("btnFire").onclick = () => launcherCmd("fire");
 $("btnServo").onclick = () => launcherCmd(`servo ${+$("svRest").value} ${+$("svPush").value} ${+$("svMs").value}`);
 $("btnRawL").onclick = () => { const v = $("rawCmd").value.trim(); if (v) launcherCmd(v); };
