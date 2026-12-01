@@ -60,6 +60,8 @@ int  dtPin[3] = {-1, -1, -1}, sckPin[3] = {-1, -1, -1};
 bool sensorOK[3] = {false, false, false};
 long base[3], raw[3], lastRaw[3];
 unsigned long lastRead[3], aboveSince[3], calmSince[3];
+unsigned long settleUntil[3] = {0, 0, 0};    // after power-on / zero: follow the reading, don't count hits
+const unsigned long SETTLE_MS = 3000;
 bool hit[3] = {false, false, false};          // this board detected a ball (latched until new game)
 bool disturbed[3] = {false, false, false};
 bool appGreen[3] = {false, false, false};     // what the app says each LED should be
@@ -138,6 +140,7 @@ void zeroCup(int p) {
   for (int k = 0; k < 5; k++) if (readCell(p, v, 400) && !junk(v)) { sum += v; n++; }
   if (n) { base[p] = sum / n; raw[p] = lastRaw[p] = base[p]; }
   lastRead[p] = millis(); aboveSince[p] = 0; disturbed[p] = false;
+  settleUntil[p] = millis() + SETTLE_MS;
   stateDirty = true;
 }
 
@@ -203,6 +206,9 @@ void updateCup(int p) {
   if (junk(v)) return;
   lastRead[p] = millis();
   lastRaw[p] = raw[p]; raw[p] = v;
+
+  // just powered on or zeroed: load cells drift while they warm up, so track it instead of calling it a hit
+  if ((long)(settleUntil[p] - millis()) > 0) { base[p] += (v - base[p]) / 4; aboveSince[p] = 0; return; }
 
   long thr   = cfg.thr[p];
   long delta = v - base[p];
@@ -371,10 +377,16 @@ void handleCommand(String s, bool fromNet) {
   else if (c == 'n') {
     if (n < 1 || n > 99) { Serial.println(">> e.g. n4"); return; }
     cfg.firstCup = n; saveCfg();
-    say(">> This board is now cups " + String(n) + "-" + String(n + 2) + ". Press reset so it reconnects as board " + boardName() + ".");
+    say(">> This board is now cups " + String(n) + "-" + String(n + 2) + ". Restarting as board " + boardName() + "...");
+    delay(800);
+    NVIC_SystemReset();
   }
   else if (c == 'm') { Serial.print("MAC: "); Serial.println(netMac()); }
-  else if (c == 'g') { gameId = rest.toInt(); stateDirty = true; }   // app re-syncs a board that rebooted mid-game
+  else if (c == 'g') {   // app re-syncs a board that rebooted mid-game; anything it latched before that is stale
+    gameId = rest.toInt();
+    for (int k = 0; k < 3; k++) { hit[k] = false; aboveSince[k] = 0; }
+    stateDirty = true;
+  }   // app re-syncs a board that rebooted mid-game
   else if (c == 's') { status(); publishState(); }
   else if (c == '?') help();
   else if (!fromNet) Serial.println(">> Unknown command. Type ? for help.");
