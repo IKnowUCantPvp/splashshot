@@ -19,6 +19,7 @@
 
 #include <Servo.h>
 #include <EEPROM.h>
+#include "FspTimer.h"
 #include "net.h"
 
 void say(const String& s) {
@@ -51,6 +52,8 @@ void loadL() {
   }
 }
 
+extern bool stateDirty;
+
 // ======================= FLYWHEELS =======================
 Servo esc1, esc2;
 Servo* esc[2] = {&esc1, &esc2};
@@ -66,7 +69,7 @@ long rpmTarget[2] = {1000, 1000};
 unsigned long bumpEnd[2] = {0, 0};
 unsigned long spinStartedAt = 0;   // when the wheels last went from off to on
 bool wheelsFromNet = false;        // started by the app -> stop if the app disappears
-const unsigned long PULSE_PERIOD_MS = 1000;
+const unsigned long PULSE_PERIOD_MS = 300;   // on/coast cycle for pulse mode (shorter = steadier speed)
 const char* MODE_NAME[] = {"OFF", "STEADY", "PULSE", "HOLD-RPM", "DIR-CHECK"};
 
 volatile unsigned long lastEdge[2] = {0, 0}, period[2] = {0, 0}, cnt[2] = {0, 0};
@@ -142,10 +145,13 @@ void wheelsOff() {
 const int IN1 = 4, IN2 = 5, IN3 = 6, IN4 = 7;
 const float STEPS_PER_DEG = 2048.0 * 5.0 / 360.0;   // full steps, 5:1 gears (~28.4)
 const uint8_t SEQ[4][4] = { {1,1,0,0}, {0,1,1,0}, {0,0,1,1}, {1,0,0,1} };
-int  sPhase = 0;
-long sPos = 0, sGoal = 0;
-unsigned long sLastStepUs = 0, pauseUntil = 0;
-bool coilsOn = false, oscillate = false;
+volatile int  sPhase = 0;
+volatile long sPos = 0, sGoal = 0;
+unsigned long pauseUntil = 0;
+volatile bool coilsOn = false;
+bool oscillate = false;
+FspTimer stepTimer;
+bool stepTimerOk = false;
 int  oscDir = 1;
 float seqDeg[3]; int seqLen = 0, seqIdx = 0;
 
@@ -165,21 +171,47 @@ void aimTo(float d) {
   sGoal = degToSteps(d);
 }
 
-void stepperService() {
-  if (millis() < pauseUntil) return;
-  if (sPos == sGoal) {
-    if (seqIdx < seqLen) { sGoal = degToSteps(seqDeg[seqIdx++]); pauseUntil = millis() + 300; return; }
-    if (oscillate)       { oscDir = -oscDir; sGoal = degToSteps(oscDir * lc.limitDeg); pauseUntil = millis() + 300; return; }
-    if (coilsOn) { releaseCoils(); Serial.print(">> Aim at "); Serial.print(aimDeg(), 1); Serial.println(" deg"); }
-    return;
-  }
-  if (micros() - sLastStepUs < lc.sDelayUs) return;
-  sLastStepUs = micros();
+// One step per timer tick, in an interrupt, so Wi-Fi work in loop() can't slow the turret down.
+volatile bool stepHold = false;    // true while loop() wants the turret parked (pause between sweep legs)
+void stepISR(timer_callback_args_t*) {
+  if (stepHold || sPos == sGoal) return;
   int d = (sGoal > sPos) ? 1 : -1;
   sPhase = (sPhase + d * lc.sDirSign + 4) % 4;
   coils(sPhase);
   coilsOn = true;
   sPos += d;
+}
+
+bool startStepTimer() {
+  uint8_t type = GPT_TIMER;
+  int8_t ch = FspTimer::get_available_timer(type);
+  if (ch < 0) { type = AGT_TIMER; ch = FspTimer::get_available_timer(type, true); }
+  if (ch < 0) return false;
+  if (!stepTimer.begin(TIMER_MODE_PERIODIC, type, ch, 1000000.0f / lc.sDelayUs, 0.0f, stepISR)) return false;
+  stepTimer.setup_overflow_irq();
+  stepTimer.open();
+  return stepTimer.start();
+}
+
+// fallback if no timer is free: step from loop() like before
+unsigned long sLastStepUs = 0;
+void stepFromLoop() {
+  if (sPos == sGoal || micros() - sLastStepUs < lc.sDelayUs) return;
+  sLastStepUs = micros();
+  timer_callback_args_t* none = nullptr;
+  stepISR(none);
+}
+
+void stepperService() {
+  if (!stepTimerOk) stepFromLoop();
+  stepHold = millis() < pauseUntil;
+  if (stepHold) return;
+  if (sPos == sGoal) {
+    if (seqIdx < seqLen) { sGoal = degToSteps(seqDeg[seqIdx++]); pauseUntil = millis() + 300; return; }
+    if (oscillate)       { oscDir = -oscDir; sGoal = degToSteps(oscDir * lc.limitDeg); pauseUntil = millis() + 300; return; }
+    if (coilsOn) { noInterrupts(); releaseCoils(); interrupts(); Serial.print(">> Aim at "); Serial.print(aimDeg(), 1); Serial.println(" deg"); stateDirty = true; }
+    return;
+  }
 }
 
 // ======================= PUSHER + SHOT SEQUENCE =======================
@@ -226,21 +258,22 @@ bool appPresent() { return appSeenAt && millis() - appSeenAt < 10000; }
 
 void stopAll() {
   wheelsOff();
-  sGoal = sPos; seqLen = seqIdx = 0; oscillate = false; releaseCoils();
+  noInterrupts(); sGoal = sPos; releaseCoils(); interrupts(); seqLen = seqIdx = 0; oscillate = false;
   shootState = 0; pusher.write(lc.servoRest);
   say(">> STOP: wheels off, turret stopped, pusher back");
 }
 
 String stateJson() {
   String s = "{\"aim\":" + String(aimDeg(), 2) + ",\"goal\":" + String(goalDeg(), 2);
-  s += ",\"moving\":" + String(turretMoving() ? 1 : 0) + ",\"limit\":" + String(lc.limitDeg, 1);
+  s += ",\"moving\":" + String(turretMoving() ? 1 : 0) + ",\"limit\":" + String(lc.limitDeg, 1) + ",\"sdelay\":" + lc.sDelayUs;
   s += ",\"shoot\":" + String(shootState) + ",\"shots\":" + shotCount;
   s += ",\"app\":" + String(appPresent() ? 1 : 0) + ",\"w\":[";
   for (int i = 0; i < 2; i++) {
     if (i) s += ",";
     s += "{\"m\":\"" + String(MODE_NAME[mode[i]]) + "\",\"us\":" + (mode[i] == 1 ? cur[i] : 0);
     s += ",\"tgt\":" + String(mode[i] == 1 ? tgt[i] : mode[i] == 2 ? duty[i] : mode[i] == 3 ? rpmTarget[i] : 0);
-    s += ",\"rpm\":" + String(rpm(i)) + ",\"run\":" + lc.runUs[i] + ",\"cap\":" + lc.cap[i] + "}";
+    noInterrupts(); unsigned long pc = cnt[i]; interrupts();
+    s += ",\"rpm\":" + String(rpm(i)) + ",\"run\":" + lc.runUs[i] + ",\"cap\":" + lc.cap[i] + ",\"pulses\":" + pc + "}";
   }
   s += "],\"servo\":[" + String(lc.servoRest) + "," + lc.servoPush + "," + lc.pushMs + "]";
   s += ",\"mac\":\"" + netMac() + "\",\"ip\":\"" + netIp() + "\",\"rssi\":" + WiFi.RSSI();
@@ -354,11 +387,11 @@ void handleLine(String line, bool fromNet) {
   else if (c == 'a') aimTo(f1);
   else if (c == 'h') aimTo(0);
   else if (c == 'j') aimTo(goalDeg() + f1);
-  else if (c == 'z') { sPos = sGoal = 0; seqLen = seqIdx = 0; oscillate = false; say(">> Turret centre set here (0 deg)"); }
+  else if (c == 'z') { noInterrupts(); sPos = sGoal = 0; interrupts(); seqLen = seqIdx = 0; oscillate = false; say(">> Turret centre set here (0 deg)"); }
   else if (c == 'w') { oscillate = false; seqDeg[0] = -lc.limitDeg; seqDeg[1] = lc.limitDeg; seqDeg[2] = 0; seqLen = 3; seqIdx = 0; }
   else if (c == 'o') { oscillate = !oscillate; seqLen = seqIdx = 0; oscDir = -1; }
   else if (c == 'l') { lc.limitDeg = constrain(f1, 1.0, 30.0); saveL(); status(); }
-  else if (c == 'v') { lc.sDelayUs = constrain((int)f1, 2500, 10000); saveL(); status(); }
+  else if (c == 'v') { lc.sDelayUs = constrain((int)f1, 1800, 10000); saveL(); if (stepTimerOk) stepTimer.set_frequency(1000000.0f / lc.sDelayUs); status(); }
   else if (c == 'f') { lc.sDirSign = -lc.sDirSign; saveL(); say(">> Turret direction flipped (saved)"); }
   // both
   else if (c == 'x') stopAll();
@@ -402,10 +435,12 @@ void setup() {
   releaseCoils();
   pusher.attach(PUSHER_PIN);
   pusher.write(lc.servoRest);
+  stepTimerOk = startStepTimer();
   Serial.begin(115200);
   while (!Serial && millis() < 3000) {}
   randomSeed(micros() ^ analogRead(A0));
   help();
+  Serial.println(stepTimerOk ? "Turret: stepping on a hardware timer" : "Turret: no free timer, stepping from loop()");
   Serial.println("Plug in 12 V for the wheels. Jog the turret to centre with j, then z.");
 
   netSubs[0] = "launcher/cmd"; netSubs[1] = "app/hb"; netSubCount = 2;
@@ -424,7 +459,7 @@ void loop() {
 
   // network: every 10 ms normally, every 50 ms while the turret is stepping (keeps steps smooth)
   static unsigned long lastNet = 0;
-  if (millis() - lastNet >= (turretMoving() ? 50UL : 10UL)) { lastNet = millis(); netLoop(); }
+  if (millis() - lastNet >= (stepTimerOk ? 5UL : (turretMoving() ? 50UL : 10UL))) { lastNet = millis(); netLoop(); }
 
   // safety: wheels started from the app stop if the app disappears
   if (wheelsFromNet && wheelsOn() && !appPresent() && shootState == 0) {

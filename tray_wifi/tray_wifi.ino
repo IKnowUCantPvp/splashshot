@@ -69,6 +69,7 @@ bool appHasLeds = false;
 unsigned long appSeenAt = 0;
 long gameId = 0;
 bool watching = false;
+bool liveOn = false;            // app Debug tab: stream every reading (~10/s)
 bool stateDirty = true;
 
 int cupNum(int p) { return cfg.firstCup + p; }
@@ -178,7 +179,8 @@ String stateJson() {
     if (p) s += ",";
     s += "{\"n\":" + String(cupNum(p)) + ",\"ok\":" + (sensorOK[p] ? 1 : 0) + ",\"hit\":" + (hit[p] ? 1 : 0);
     s += ",\"d\":" + String(sensorOK[p] ? d : 0) + ",\"thr\":" + cfg.thr[p] + ",\"cal\":" + (cfg.sign[p] ? 1 : 0);
-    s += ",\"bump\":" + String(disturbed[p] ? 1 : 0) + ",\"swap\":" + cfg.swapLed[p] + "}";
+    s += ",\"bump\":" + String(disturbed[p] ? 1 : 0) + ",\"swap\":" + cfg.swapLed[p];
+    s += ",\"raw\":" + String(raw[p]) + ",\"base\":" + String(base[p]) + ",\"sign\":" + String(cfg.sign[p]) + "}";
   }
   s += "]}";
   return s;
@@ -383,6 +385,7 @@ void handleCommand(String s, bool fromNet) {
     NVIC_SystemReset();
   }
   else if (c == 'm') { Serial.print("MAC: "); Serial.println(netMac()); }
+  else if (c == 'l') { liveOn = rest.toInt() != 0; }   // l1 / l0: live stream for the app's Debug tab
   else if (c == 'g') {   // app re-syncs a board that rebooted mid-game; anything it latched before that is stale
     gameId = rest.toInt();
     for (int k = 0; k < 3; k++) { hit[k] = false; aboveSince[k] = 0; }
@@ -452,6 +455,22 @@ void loop() {
   static unsigned long lastState = 0;
   if (stateDirty || millis() - lastState > STATE_EVERY_MS) {
     if (netUp()) { lastState = millis(); publishState(); }
+  }
+
+  // live stream: "raw,change" for each of this board's 3 cups, ~10 times a second
+  if (liveOn && !appPresent()) liveOn = false;
+  if (liveOn && netUp()) {
+    static unsigned long lastLive = 0;
+    if (millis() - lastLive >= 100) {
+      lastLive = millis();
+      String m;
+      for (int p = 0; p < 3; p++) {
+        long delta = raw[p] - base[p];
+        if (p) m += ",";
+        m += String(sensorOK[p] ? raw[p] : 0) + "," + String(sensorOK[p] ? (cfg.sign[p] ? delta * cfg.sign[p] : delta) : 0);
+      }
+      netPublish(netId + "/live", m);
+    }
   }
 
   if (watching) {

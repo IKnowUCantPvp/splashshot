@@ -105,8 +105,10 @@
   <nav id="nav">
     <button data-tab="game" class="active">Game</button>
     <button data-tab="launcher">Launcher</button>
+    <button data-tab="fly">Flywheels</button>
     <button data-tab="cal">Calibrate</button>
     <button data-tab="tray">Tray</button>
+    <button data-tab="debug">Debug</button>
     <button data-tab="log">Log</button>
     <button data-tab="setup">Setup</button>
   </nav>
@@ -193,23 +195,13 @@
       </div>
       <div class="card">
         <h2>Flywheels</h2>
+        <div class="row"><span>Shot speed: <b id="flySummary">–</b></span></div>
         <div class="row">
-          <label style="min-width:132px">Motor 1 <span class="small">(1000 KV)</span></label>
-          <input type="range" id="w1" min="1000" max="1300" step="5" value="1080">
-          <b class="mono" id="w1v" style="min-width:64px;text-align:right">1080 µs</b>
+          <button class="b go" data-flyspin="1">Spin</button>
+          <button class="b warn" data-flyoff="1">Off</button>
+          <button class="b sm" data-goto="fly">Change on Flywheels tab</button>
         </div>
-        <div class="row">
-          <label style="min-width:132px">Motor 2 <span class="small">(2200 KV)</span></label>
-          <input type="range" id="w2" min="1000" max="1250" step="5" value="1080">
-          <b class="mono" id="w2v" style="min-width:64px;text-align:right">1080 µs</b>
-        </div>
-        <div class="row">
-          <button class="b go big" id="btnWheelsOn">Spin</button>
-          <button class="b warn big" id="btnWheelsOff">Off</button>
-          <span class="small" id="wheelState"></span>
-        </div>
-        <div class="row small mono" id="wheelInfo">–</div>
-        <div class="row small mute">While spinning, a slider changes that motor's speed as you drag it. Motor 2 spins about 2× faster for the same setting, so it needs a lower one.</div>
+        <div class="row small mono" data-wheelinfo="1">–</div>
         <h2 style="margin-top:14px">Fire</h2>
         <div class="row">
           <button class="b go big" id="btnShoot" title="Spin both motors at the slider settings, wait for spin-up, push the ball">Shoot (spin + fire)</button>
@@ -235,6 +227,97 @@
     </div>
   </section>
 
+  <!-- ======================= FLYWHEELS ======================= -->
+  <section class="tab" id="tab-fly">
+    <div class="card">
+      <h2>How the speed numbers work</h2>
+      <div class="help"><b>Throttle</b> is how hard each motor is pushed: <b>0% = stopped, 100% = full speed</b>.
+      Each motor only starts turning above its <b>start point</b> (a few %). Motor 2 (2200 KV) spins about <b>2.2× faster</b> than motor 1 (1000 KV) at the same throttle, so it needs less.
+      If even the slowest steady speed shoots too far, use <b>Pulse</b>: the motors switch on and off quickly at their slowest speed, which averages out slower.</div>
+    </div>
+    <div class="card">
+      <h2>Step 1 · Find each motor's slowest speed</h2>
+      <div class="help" style="margin-bottom:8px">12 V on, flywheels clear. Press <b>Find</b>: the throttle creeps up. The moment that wheel turns steadily, press <b>It's spinning</b>. That becomes its slowest speed (used by Pulse and Hold).</div>
+      <table>
+        <thead><tr><th>Motor</th><th>Saved slowest</th><th>Now</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><b>1</b> <span class="mute small">1000 KV</span></td><td class="mono" id="run1">–</td><td class="mono" id="ramp1">–</td>
+            <td><button class="b sm" data-ramp="1">Find</button> <button class="b sm go" data-rampok="1">It's spinning</button></td></tr>
+          <tr><td><b>2</b> <span class="mute small">2200 KV</span></td><td class="mono" id="run2">–</td><td class="mono" id="ramp2">–</td>
+            <td><button class="b sm" data-ramp="2">Find</button> <button class="b sm go" data-rampok="2">It's spinning</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Step 2 · Set the shot speed</h2>
+      <div class="row">
+        <div class="seg" id="flyModeSeg">
+          <button data-fm="steady">Steady</button><button data-fm="pulse">Pulse (slower)</button><button data-fm="hold">Hold RPM</button>
+        </div>
+      </div>
+      <div id="fmSteady">
+        <div class="row">
+          <label style="min-width:132px">Motor 1 <span class="small">(1000 KV)</span></label>
+          <input type="range" id="w1" min="0" max="30" step="0.5" value="8">
+          <b class="mono" id="w1v" style="min-width:110px;text-align:right">–</b>
+        </div>
+        <div class="row">
+          <label style="min-width:132px">Motor 2 <span class="small">(2200 KV)</span></label>
+          <input type="range" id="w2" min="0" max="25" step="0.5" value="8">
+          <b class="mono" id="w2v" style="min-width:110px;text-align:right">–</b>
+        </div>
+      </div>
+      <div id="fmPulse" style="display:none">
+        <div class="row">
+          <label style="min-width:132px">On-time</label>
+          <input type="range" id="pulsePct" min="10" max="100" step="5" value="50">
+          <b class="mono" id="pulseV" style="min-width:110px;text-align:right">50%</b>
+        </div>
+        <div class="row small mute">Both motors pulse at their saved slowest speed. Lower on-time = slower.</div>
+      </div>
+      <div id="fmHold" style="display:none">
+        <div class="row">
+          <label style="min-width:132px">Target speed</label>
+          <input type="range" id="holdRpm" min="200" max="6000" step="50" value="1500">
+          <b class="mono" id="holdV" style="min-width:110px;text-align:right">1500 rpm</b>
+        </div>
+        <div class="row small mute">Needs the speed sensors. Each motor is kicked at its slowest speed whenever it drops below the target.</div>
+      </div>
+      <div class="row">
+        <button class="b go big" data-flyspin="1">Spin</button>
+        <button class="b warn big" data-flyoff="1">Off</button>
+        <span class="small" id="wheelState"></span>
+      </div>
+      <div class="row small mono" data-wheelinfo="1">–</div>
+      <div class="row small mute" id="sensorNote"></div>
+      <div class="row"><span class="mute small">While spinning, moving a slider changes the speed right away. Shoot and Auto use whatever is set here.</span></div>
+    </div>
+  </section>
+
+  <!-- ======================= DEBUG ======================= -->
+  <section class="tab" id="tab-debug">
+    <div class="card">
+      <div class="row">
+        <label><input type="checkbox" id="liveToggle"> Live (10 readings/s)</label>
+        <label>Focus</label><select id="dbgCup"></select>
+        <button class="b sm" id="dbgZero">Zero this cup</button>
+        <span class="small mute" id="dbgNote"></span>
+      </div>
+      <canvas id="dbgBig" width="900" height="260" style="width:100%;height:260px;background:#070c18;border-radius:10px;margin-top:10px"></canvas>
+      <div class="row small mute">Line = change from zero. Yellow dashed = hit threshold. Last 30 s.</div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>All cups</h2>
+        <table id="dbgTable"><thead><tr><th>Cup</th><th>Raw</th><th>Change</th><th>Thr</th><th>Noise 5 s</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
+      <div class="card">
+        <h2 id="dbgRawTitle">Raw values</h2>
+        <div class="mono small" id="dbgRaw" style="max-height:300px;overflow-y:auto"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- ======================= CALIBRATE ======================= -->
   <section class="tab" id="tab-cal">
     <div class="card">
@@ -252,7 +335,8 @@
       </div>
     </div>
     <div class="card">
-      <h2>Power</h2>
+      <h2>Shot timing</h2>
+      <div style="display:none">
       <div class="row">
         <label>Mode</label>
         <select id="cMode">
@@ -268,6 +352,8 @@
         <label>Farthest row</label><input type="number" id="cP2">
         <span class="mute small" id="cUnit">µs</span>
       </div>
+      </div>
+      <div class="row small mute">Shot speed is set on the <b>Flywheels</b> tab.</div>
       <div class="row">
         <label>Spin-up before firing (ms)</label><input type="number" id="cSpin" step="100">
         <label><input type="checkbox" id="cStop"> Stop wheels after each shot</label>
@@ -275,10 +361,10 @@
     </div>
     <div class="card">
       <h2>Per-cup aim (auto uses these)</h2>
-      <div class="help" style="margin-bottom:8px">Angles come from the distance above. To fine-tune a cup: <b>Aim</b> at it, jog on the Launcher tab until a shot lands, then press <b>Use current aim</b>. Power trim adds to that row's power.</div>
+      <div class="help" style="margin-bottom:8px">Angles come from the distance above. To fine-tune a cup: <b>Aim</b> at it, jog on the Launcher tab until a shot lands, then press <b>Use current aim</b>. </div>
       <div style="overflow-x:auto">
       <table id="calTable">
-        <thead><tr><th>Cup</th><th>Row</th><th>Angle</th><th>Trim °</th><th>Power</th><th>Trim</th><th></th></tr></thead>
+        <thead><tr><th>Cup</th><th>Row</th><th>Angle</th><th>Trim °</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
       </div>
@@ -430,10 +516,11 @@ function onMessage(topic, buf, packet) {
   const sub = topic.slice(settings.root.length + 1);
   const text = buf.toString();
   let m;
+  if ((m = sub.match(/^tray\/([AB])\/live$/))) { dbgLive(m[1], text); return; }
   if ((m = sub.match(/^tray\/([AB])\/(state|online|event|log)$/))) {
     const k = m[1], b = boards[k];
     if (m[2] === "online") { b.online = text; if (text === "0" && fresh) addLog("app", "Tray " + k + " went offline"); }
-    else if (m[2] === "state") { const s = parseJ(text); if (s) { b.state = s; b.seen = Date.now(); if (fresh || b.online === null) b.online = "1"; onTrayState(k, s); } }
+    else if (m[2] === "state") { const s = parseJ(text); if (s) { dbgFromState(s); b.state = s; b.seen = Date.now(); if (fresh || b.online === null) b.online = "1"; onTrayState(k, s); } }
     else if (m[2] === "event") { const e = parseJ(text); if (e && e.t === "hit") onHit(e.cup, "Tray " + k); }
     else if (m[2] === "log") addLog("tray " + k, text);
   } else if ((m = sub.match(/^launcher\/(state|online|event|log)$/))) {
@@ -574,7 +661,7 @@ function autoShoot() {
   if (!n) { autoFinish(); return; }
   auto.target = n;
   const t = cupTargets(cal)[n];
-  launcherCmd(`${wheelCmd(cal, t.power)};shoot ${t.deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
+  launcherCmd(`${flyCmd()};shoot ${t.deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
   auto.phase = "shooting";
   auto.timer = setTimeout(() => { if (auto.phase === "shooting") autoPause("No shot reported in 25 s. Check the launcher."); }, 25000);
   renderAuto();
@@ -715,7 +802,7 @@ function renderAuto() {
   $("manualBox").style.display = uiMode === "manual" ? "" : "none";
   $("autoBox").style.display = uiMode === "auto" ? "" : "none";
   const t = auto.target ? cupTargets(cal)[auto.target] : null;
-  const next = t ? `cup ${t.n} at ${t.deg.toFixed(1)}°, power ${t.power} ${powerUnit(cal.mode)}` : "";
+  const next = t ? `cup ${t.n} at ${t.deg.toFixed(1)}° (${flyText()})` : "";
   let msg;
   if (!auto.on) msg = auto.msg || "Auto is off. Press Start game (or Shoot next) to begin.";
   else if (auto.phase === "load") msg = `${auto.msg ? auto.msg + " · " : ""}<b>Load a ball</b>, then Shoot next → ${next}`;
@@ -733,13 +820,19 @@ function renderLauncher() {
   if (L) {
     $("aimNow").textContent = L.aim.toFixed(1) + "°";
     $("aimMoving").textContent = L.moving ? "moving to " + L.goal.toFixed(1) + "°" : "turret angle";
-    for (const i of [0, 1]) { const sl = $("w" + (i + 1)); if (L.w[i].cap && +sl.max !== L.w[i].cap) sl.max = L.w[i].cap; }
+    for (const i of [0, 1]) { const sl = $("w" + (i + 1)), mx = usToPct(L.w[i].cap || 1300); if (+sl.max !== mx) sl.max = mx; }
     if (L.w[0].m === "OFF" && L.w[1].m === "OFF" && wheelsOn && Date.now() - wheelsOnAt > 3000) wheelsOn = false;
-    $("wheelInfo").textContent = L.w.map((w, i) => `W${i + 1}: ${w.m}${w.m !== "OFF" ? " " + w.tgt : ""} · ${w.rpm} rpm`).join("   |   ") + (live ? "" : "  (launcher offline)");
+    const winfo = L.w.map((w, i) => `Motor ${i + 1}: ${w.m === "OFF" ? "off" : w.m.toLowerCase()}${w.m === "STEADY" ? " " + usToPct(w.tgt) + "%" : ""} · ${w.rpm} rpm`).join("   |   ") + (live ? "" : "  (launcher offline)");
+    document.querySelectorAll("[data-wheelinfo]").forEach((el) => (el.textContent = winfo));
+    for (const i of [0, 1]) { $("run" + (i + 1)).textContent = `${usToPct(L.w[i].run)}%`; }
+    const spinning = L.w.some((w) => w.m !== "OFF");
+    const noSensor = spinning && L.w.every((w) => !w.pulses);
+    $("sensorNote").textContent = noSensor ? "Speed sensors haven't counted anything, so RPM will read 0 and Hold RPM won't work until they're mounted." : "";
     if (document.activeElement !== $("svRest") && L.servo) { $("svRest").value = L.servo[0]; $("svPush").value = L.servo[1]; $("svMs").value = L.servo[2]; }
   } else {
-    $("aimNow").textContent = "–"; $("wheelInfo").textContent = "Launcher hasn't reported yet.";
+    $("aimNow").textContent = "–"; document.querySelectorAll("[data-wheelinfo]").forEach((el) => (el.textContent = "Launcher hasn't reported yet."));
   }
+  for (const m of [1, 2]) $("ramp" + m).textContent = ramp.motor === m ? ramp.pct + "%  (creeping up...)" : "–";
   $("wheelState").innerHTML = wheelsOn ? '<b style="color:var(--green)">spinning</b>' : '<span class="mute">off</span>';
 }
 
@@ -788,8 +881,6 @@ function renderCalTable(force) {
       return `<tr><td><b>${n}</b> <span class="mute small">${PUCK_NAMES[n]}</span></td><td class="small">${rowName[p.row]}</td>
         <td class="mono"><b>${p.deg.toFixed(1)}°</b></td>
         <td><input type="number" step="0.1" data-trimdeg="${n}" value="${cal.trims[n].deg}"></td>
-        <td class="mono"><b>${p.power}</b></td>
-        <td><input type="number" step="1" data-trimpow="${n}" value="${cal.trims[n].pow}"></td>
         <td style="white-space:nowrap"><button class="b sm" data-calaim="${n}">Aim</button> <button class="b sm" data-caltest="${n}">Test shot</button> <button class="b sm" data-caluse="${n}">Use current aim</button></td></tr>`;
     }).join("");
   }
@@ -854,19 +945,25 @@ function toast(msg) {
 // ======================================================================
 $("nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
 function showTab(name) {
+  if (name !== "debug" && $("liveToggle").checked) { $("liveToggle").checked = false; liveSet(false); }
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + name));
 }
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-goto],[data-cup],[data-zero],[data-ballcal],[data-swap],[data-calaim],[data-caltest],[data-caluse]");
+  const el = e.target.closest("[data-flyspin],[data-flyoff],[data-ramp],[data-rampok],[data-dbgcup],[data-goto],[data-cup],[data-zero],[data-ballcal],[data-swap],[data-calaim],[data-caltest],[data-caluse]");
   if (!el) return;
   const d = el.dataset;
-  if (d.goto) showTab(d.goto);
+  if (d.flyspin) wheelsStart();
+  else if (d.flyoff) wheelsStop();
+  else if (d.ramp) rampStart(+d.ramp);
+  else if (d.rampok) rampOk(+d.rampok);
+  else if (d.dbgcup) { $("dbgCup").value = d.dbgcup; dbgDraw(); }
+  else if (d.goto) showTab(d.goto);
   else if (d.cup) toggleCup(+d.cup);
   else if (d.calaim) { const deg = cupTargets(cal)[+d.calaim].deg; $("aimDeg").value = deg; launcherCmd("a " + deg); }
   else if (d.caltest) {
     const p = cupTargets(cal)[+d.caltest];
-    launcherCmd(`${wheelCmd(cal, p.power)};shoot ${p.deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
+    launcherCmd(`${flyCmd()};shoot ${p.deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
   }
   else if (d.caluse) {
     const n = +d.caluse, L = boards.L.state;
@@ -890,7 +987,7 @@ document.addEventListener("change", (e) => {
 ["cDist", "cSpace", "cFacing", "cTurn", "cCenter", "cMode", "cW2", "cP0", "cP1", "cP2", "cSpin", "cStop"].forEach((id) => $(id).addEventListener("change", readCalInputs));
 $("btnClearTrims").onclick = async () => { if (!(await ask("Clear every cup's angle and power trim?"))) return; for (const n of CUPS) cal.trims[n] = { deg: 0, pow: 0 }; renderCalTable(true); calChanged(); };
 
-$("btnStop").onclick = () => { wheelsOn = false; launcherCmd("x"); if (auto.on) autoPause("STOP pressed."); toast("STOP sent"); };
+$("btnStop").onclick = () => { rampStop(); wheelsOn = false; launcherCmd("x"); if (auto.on) autoPause("STOP pressed."); toast("STOP sent"); };
 $("btnStart").onclick = () => { startGame(); toast("New game - hands off while it zeros"); };
 $("btnZero").onclick = $("btnZero2").onclick = () => { trayCmd("z"); toast("Zeroing - hands off"); };
 $("btnLedCheck").onclick = () => trayCmd("i");
@@ -912,23 +1009,72 @@ $("aimDeg").addEventListener("keydown", (e) => { if (e.key === "Enter") $("btnGo
 $("btnSetCenter").onclick = async () => { if (await ask("Is the launcher pointing straight at the middle of the tray right now?")) { launcherCmd("z"); $("aimDeg").value = 0; } };
 $("btnFlipDir").onclick = async () => { if (await ask("Flip the turret direction? Do this with the turret at 0°.")) launcherCmd("f"); };
 
-// flywheels: one slider per motor, live while spinning
+// ---------- flywheels (throttle shown as %, 0% = 1000 µs, 100% = 2000 µs) ----------
+const fly = Object.assign({ mode: "steady", w: [8, 8], pulse: 50, hold: 1500 }, LS.get("fly", {}));
 let wheelsOn = false, wheelsOnAt = 0, wheelTimer = null;
-const wv = (i) => Math.round(+$("w" + i).value);
-function showW() { $("w1v").textContent = wv(1) + " µs"; $("w2v").textContent = wv(2) + " µs"; LS.set("w", [wv(1), wv(2)]); }
-function sendWheels() { launcherCmd(`m1 ${wv(1)};m2 ${wv(2)}`); }
-for (const i of [1, 2]) $("w" + i).addEventListener("input", () => {
-  showW();
-  if (!wheelsOn) return;
-  clearTimeout(wheelTimer); wheelTimer = setTimeout(sendWheels, 120);
-});
-$("btnWheelsOn").onclick = () => { wheelsOn = true; wheelsOnAt = Date.now(); sendWheels(); render(); };
-$("btnWheelsOff").onclick = () => { wheelsOn = false; clearTimeout(wheelTimer); launcherCmd("off"); render(); };
-{ const w = LS.get("w", [1080, 1080]); $("w1").value = w[0]; $("w2").value = w[1]; showW(); }
+const pctToUs = (p) => Math.round(1000 + p * 10);
+const usToPct = (u) => Math.round((u - 1000) / 10 * 10) / 10;
+function flyCmd() {
+  if (fly.mode === "pulse") return `pb ${fly.pulse}`;
+  if (fly.mode === "hold") return `tb ${fly.hold}`;
+  return `m1 ${pctToUs(fly.w[0])};m2 ${pctToUs(fly.w[1])}`;
+}
+function flyText() {
+  if (fly.mode === "pulse") return `Pulse, ${fly.pulse}% on-time`;
+  if (fly.mode === "hold") return `Hold ${fly.hold} rpm`;
+  return `Steady: motor 1 ${fly.w[0]}%, motor 2 ${fly.w[1]}%`;
+}
+function showFly() {
+  $("w1").value = fly.w[0]; $("w2").value = fly.w[1]; $("pulsePct").value = fly.pulse; $("holdRpm").value = fly.hold;
+  $("w1v").textContent = `${fly.w[0]}%  (${pctToUs(fly.w[0])})`;
+  $("w2v").textContent = `${fly.w[1]}%  (${pctToUs(fly.w[1])})`;
+  $("pulseV").textContent = fly.pulse + "%"; $("holdV").textContent = fly.hold + " rpm";
+  $("flyModeSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.fm === fly.mode));
+  $("fmSteady").style.display = fly.mode === "steady" ? "" : "none";
+  $("fmPulse").style.display = fly.mode === "pulse" ? "" : "none";
+  $("fmHold").style.display = fly.mode === "hold" ? "" : "none";
+  $("flySummary").textContent = flyText();
+}
+function flyChanged() {
+  LS.set("fly", fly); showFly();
+  if (wheelsOn) { clearTimeout(wheelTimer); wheelTimer = setTimeout(() => launcherCmd(flyCmd()), 120); }
+}
+$("w1").addEventListener("input", () => { fly.w[0] = +$("w1").value; flyChanged(); });
+$("w2").addEventListener("input", () => { fly.w[1] = +$("w2").value; flyChanged(); });
+$("pulsePct").addEventListener("input", () => { fly.pulse = +$("pulsePct").value; flyChanged(); });
+$("holdRpm").addEventListener("input", () => { fly.hold = +$("holdRpm").value; flyChanged(); });
+$("flyModeSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; fly.mode = b.dataset.fm; flyChanged(); });
+function wheelsStart() { rampStop(); wheelsOn = true; wheelsOnAt = Date.now(); launcherCmd(flyCmd()); render(); }
+function wheelsStop() { rampStop(); wheelsOn = false; clearTimeout(wheelTimer); launcherCmd("off"); render(); }
+
+// find a motor's slowest speed: creep the throttle up until the user says it's turning
+const ramp = { motor: 0, pct: 0, timer: null };
+function rampStop() { clearTimeout(ramp.timer); ramp.motor = 0; }
+function rampTick() {
+  if (!ramp.motor) return;
+  if (ramp.pct > 25) { const m = ramp.motor; rampStop(); launcherCmd("off"); toast(`Motor ${m} never started - check 12 V`); render(); return; }
+  pub("launcher/cmd", `m${ramp.motor} ${pctToUs(ramp.pct)}`);
+  render();
+  ramp.timer = setTimeout(() => { ramp.pct = Math.round((ramp.pct + 0.5) * 10) / 10; rampTick(); }, 700);
+}
+function rampStart(m) {
+  rampStop(); wheelsOn = false; launcherCmd("off");
+  ramp.motor = m; ramp.pct = 2;
+  addLog("app", `Finding motor ${m}'s slowest speed - press "It's spinning" when it turns steadily`);
+  setTimeout(rampTick, 400);
+}
+function rampOk(m) {
+  if (ramp.motor !== m) { toast(`Press Find on motor ${m} first`); return; }
+  const pct = ramp.pct, us = pctToUs(pct);
+  rampStop();
+  launcherCmd(`r${m} ${us};off`);
+  toast(`Motor ${m} slowest speed saved: ${pct}%`);
+  render();
+}
 $("btnShoot").onclick = () => {
   const L = boards.L.state, deg = L ? L.goal : 0;
   wheelsOn = true; wheelsOnAt = Date.now();
-  launcherCmd(`m1 ${wv(1)};m2 ${wv(2)};shoot ${deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
+  launcherCmd(`${flyCmd()};shoot ${deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
   if (cal.stopAfter) setTimeout(() => { wheelsOn = false; render(); }, cal.spinMs + 1500);
 };
 $("btnFire").onclick = () => launcherCmd("fire");
@@ -945,6 +1091,74 @@ $("btnReconnect").onclick = () => {
   connect();
 };
 
+// ---------- debug: live weight graphs ----------
+const dbg = { buf: { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }, lastLive: 0, keep: null };
+const DBG_WINDOW = 30000;
+function dbgPush(n, raw, d) {
+  const b = dbg.buf[n], now = Date.now();
+  b.push([now, raw, d]);
+  while (b.length && now - b[0][0] > DBG_WINDOW) b.shift();
+}
+function dbgLive(k, text) {
+  const v = text.split(",").map(Number), first = k === "A" ? 1 : 4;
+  for (let p = 0; p < 3; p++) dbgPush(first + p, v[2 * p], v[2 * p + 1]);
+  dbg.lastLive = Date.now();
+}
+function dbgFromState(st) {   // 1 reading/s from the normal state, used when Live is off
+  if (Date.now() - dbg.lastLive < 2000 || !Array.isArray(st.cups)) return;
+  for (const c of st.cups) dbgPush(c.n, c.raw, c.d);
+}
+function liveSet(on) {
+  clearInterval(dbg.keep);
+  pub("tray/cmd", on ? "l1" : "l0");
+  if (on) dbg.keep = setInterval(() => pub("tray/cmd", "l1"), 4000);   // boards drop it if the app goes quiet
+  $("dbgNote").textContent = on ? "streaming" : "1 reading/s";
+}
+$("liveToggle").addEventListener("change", () => liveSet($("liveToggle").checked));
+$("dbgCup").innerHTML = CUPS.map((n) => `<option value="${n}" ${n === 2 ? "selected" : ""}>Cup ${n} ${PUCK_NAMES[n]}</option>`).join("");
+$("dbgCup").addEventListener("change", () => dbgDraw());
+$("dbgZero").onclick = () => trayCmd("z" + $("dbgCup").value);
+
+function cupInfo(n) { const b = boards[BOARD_OF(n)].state; return b && b.cups ? b.cups.find((x) => x.n === n) : null; }
+function noise5(n) { const now = Date.now(), v = dbg.buf[n].filter((r) => now - r[0] < 5000).map((r) => r[2]); return v.length > 1 ? Math.max(...v) - Math.min(...v) : null; }
+
+function dbgDraw() {
+  if (!$("tab-debug").classList.contains("active")) return;
+  const n = +$("dbgCup").value, c = cupInfo(n), thr = c ? c.thr : 600, data = dbg.buf[n];
+  const cv = $("dbgBig"), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const now = Date.now(), pad = 44;
+  let lo = -thr * 1.3, hi = thr * 1.3;
+  const thrShown = thr < 1e6;
+  if (!thrShown) { lo = -1000; hi = 1000; }
+  for (const r of data) { lo = Math.min(lo, r[2]); hi = Math.max(hi, r[2]); }
+  const y = (v) => H - 14 - ((v - lo) / (hi - lo || 1)) * (H - 28);
+  const x = (t) => pad + (1 - (now - t) / DBG_WINDOW) * (W - pad - 8);
+  g.font = "11px ui-monospace, monospace"; g.fillStyle = "#56657f"; g.strokeStyle = "#1b2740"; g.lineWidth = 1;
+  for (const v of [hi, 0, lo]) { g.beginPath(); g.moveTo(pad, y(v)); g.lineTo(W - 8, y(v)); g.stroke(); g.fillText(Math.round(v), 4, y(v) + 4); }
+  if (thrShown) {
+    g.strokeStyle = "#facc15"; g.setLineDash([6, 5]);
+    for (const v of (c && c.sign ? [thr] : [thr, -thr])) { g.beginPath(); g.moveTo(pad, y(v)); g.lineTo(W - 8, y(v)); g.stroke(); }
+    g.setLineDash([]);
+  }
+  g.strokeStyle = "#38bdf8"; g.lineWidth = 2; g.beginPath();
+  data.forEach((r, i) => (i ? g.lineTo(x(r[0]), y(r[2])) : g.moveTo(x(r[0]), y(r[2]))));
+  g.stroke();
+  // table
+  $("dbgTable").querySelector("tbody").innerHTML = CUPS.map((k) => {
+    const ci = cupInfo(k), last = dbg.buf[k].at(-1), nz = noise5(k);
+    const t = ci ? (ci.thr >= 1e6 ? "off" : ci.thr) : "–";
+    const bad = nz !== null && ci && ci.thr < 1e6 && nz > ci.thr;
+    return `<tr data-dbgcup="${k}" style="cursor:pointer${k === n ? ";background:#17223a" : ""}"><td><b>${k}</b> <span class="mute small">${PUCK_NAMES[k]}</span></td>
+      <td class="mono">${last && last[1] != null ? last[1] : "–"}</td><td class="mono">${last ? last[2] : "–"}</td><td class="mono">${t}</td>
+      <td class="mono" style="color:${bad ? "var(--red)" : "inherit"}">${nz === null ? "–" : nz}</td><td class="small">${ci && ci.sign ? "ball-cal" : ""}</td></tr>`;
+  }).join("");
+  $("dbgRawTitle").textContent = `Cup ${n} raw values (newest first)`;
+  $("dbgRaw").innerHTML = data.slice(-25).reverse().map((r) => `<div>${new Date(r[0]).toLocaleTimeString()}  raw ${String(r[1] ?? "–").padStart(9)}  change ${String(r[2]).padStart(7)}</div>`).join("") || '<span class="mute">No readings yet.</span>';
+}
+setInterval(dbgDraw, 250);
+
 setInterval(() => {
   const end = game.endedAt || Date.now();
   const sec = Math.max(0, Math.floor((end - game.startedAt) / 1000));
@@ -953,6 +1167,7 @@ setInterval(() => {
 }, 1000);
 
 fillCalInputs();
+showFly();
 renderAuto();
 connect();
 </script>
