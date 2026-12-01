@@ -1,3 +1,44 @@
+# SplashShot - Wi-Fi version (Dec 1, demo day)
+
+Three UNO R4 WiFi boards talk to one app through a free cloud MQTT broker (broker.hivemq.com).
+Every board connects **out** to the broker, and so does the app, so it works on AirPennNet-Device,
+where devices can't see each other, and from a phone on cellular.
+
+| Folder | Upload to | What it does |
+|---|---|---|
+| `mac_address/` | each board once | Prints the board's MAC to register on AirPennNet-Device |
+| `tray_wifi/` | **both** tray boards (then `n4` on board B) | Same pins and hit detection as `splashshot_tray_local.ino`; reports hits + live weights, LEDs follow the app |
+| `launcher_wifi/` | launcher board | Same pins/commands as `launcher_test.ino`, plus servo pusher on **D11**, `fire`, `shoot <deg> <spinMs> <stop>`, `off` |
+| `app/index.html` | open in Chrome | Score, cup map, Zero tray, manual + auto aim, calibration, tray tools, log |
+| `app/sim.html` | open in a 2nd tab | Pretends to be all 3 boards, to try the app with no hardware |
+
+Libraries (Arduino IDE → Library Manager): **HX711 Arduino Library** (Bogdan Necula), **ArduinoMqttClient**, **Servo**.
+
+## Setup, in order
+1. Upload `mac_address` to each board, Serial Monitor at 9600, copy the `REGISTER THIS MAC` line.
+   Register all three on Penn's device portal (colons, not dashes). Copy the AirPennNet-Device
+   password it shows into `WIFI_PASS_1` in **both** `tray_wifi/arduino_secrets.h` and
+   `launcher_wifi/arduino_secrets.h`. Registration can take ~30 min to start working.
+   Backup: put a phone hotspot in `WIFI_SSID_2` / `WIFI_PASS_2`.
+2. Upload `tray_wifi` to both tray boards. On board B type `n4` in the Serial Monitor, then press reset.
+3. Upload `launcher_wifi` to the launcher. Wire the pusher servo signal to D11.
+4. Open `app/index.html` (double-click it in Finder, Chrome). The top chips go green as boards come online.
+   The Setup tab lists each board's MAC/IP/signal.
+5. Tray tab: LED check, Ball cal each cup, then Zero tray.
+6. Launcher tab: jog straight at the tray, **Set this as 0°**. Set the servo rest/push angles.
+7. Calibrate tab: measure launcher → nearest cup and cup spacing. Set the power per row. Test-shoot each cup,
+   jog until it lands, press **Use current aim**.
+8. Game tab: pick Manual or Auto, press **Start game**.
+
+## How a hit flows
+Ball lands → the cup's load cell holds above its threshold for 250 ms → that tray board sends a `hit` →
+the app scores it and sends the LED pattern back (cup goes green). If the app is closed for 10 s,
+the boards fall back to the old local behaviour (a hit turns its own cup green).
+
+The older single-board AP version (tray/, web/, tools/) is below for reference.
+
+---
+
 # SplashShot tray + app
 
 The tray's Arduino UNO R4 WiFi weighs each cup, works out when a ball lands, keeps score,

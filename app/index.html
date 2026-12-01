@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SplashShot</title>
+<style>
+  :root {
+    --bg: #0a1020; --card: #111a2e; --card2: #17223a; --line: #24314d; --text: #e7edf7; --mute: #8a9ab8;
+    --accent: #38bdf8; --green: #22c55e; --yellow: #facc15; --red: #ef4444; --orange: #fb923c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 10; background: rgba(10,16,32,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); padding: 10px 14px 0; }
+  .toprow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .3px; }
+  h1 span { color: var(--accent); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+  .chip { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: var(--card2); color: var(--mute); border: 1px solid var(--line); white-space: nowrap; }
+  .chip.on { color: #c8f7d6; border-color: #1f6b3d; background: #0f2a1c; }
+  .chip.off { color: #f5c2c2; border-color: #6b1f1f; background: #2a0f0f; }
+  .chip i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 1px; }
+  .stop { background: var(--red); color: #fff; border: 0; border-radius: 10px; padding: 8px 14px; font-weight: 700; font-size: 14px; cursor: pointer; }
+  nav { display: flex; gap: 2px; overflow-x: auto; margin-top: 8px; }
+  nav button { background: none; border: 0; color: var(--mute); padding: 8px 12px; font-size: 14px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+  nav button.active { color: var(--text); border-bottom-color: var(--accent); }
+  main { max-width: 980px; margin: 0 auto; padding: 14px; }
+  .tab { display: none; }
+  .tab.active { display: grid; gap: 14px; }
+  .grid2 { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  @media (min-width: 820px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--mute); margin: 0 0 10px; font-weight: 600; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row + .row { margin-top: 10px; }
+  button.b { background: var(--card2); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; font-size: 14px; cursor: pointer; }
+  button.b:hover { border-color: #3b4d73; }
+  button.b:disabled { opacity: .4; cursor: default; }
+  button.primary { background: var(--accent); color: #04203a; border-color: var(--accent); font-weight: 700; }
+  button.go { background: var(--green); color: #052e16; border-color: var(--green); font-weight: 700; }
+  button.warn { background: #3a1414; border-color: #6b1f1f; color: #fecaca; }
+  button.big { padding: 13px 18px; font-size: 16px; }
+  button.sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+  input, select { background: #0c1426; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 14px; }
+  input[type=number] { width: 92px; }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); padding: 0; }
+  label { color: var(--mute); font-size: 13px; }
+  .score { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+  .score div { background: var(--card2); border-radius: 12px; padding: 10px 4px; }
+  .score b { display: block; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .score span { font-size: 12px; color: var(--mute); }
+  .seg { display: inline-flex; background: #0c1426; border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .seg button { background: none; border: 0; color: var(--mute); padding: 7px 14px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  .seg button.on { background: var(--accent); color: #04203a; font-weight: 700; }
+  .status { padding: 10px 12px; border-radius: 10px; background: #0c1426; border: 1px solid var(--line); font-size: 14px; }
+  .status.hot { border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 5px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--mute); font-weight: 600; font-size: 12px; }
+  td input[type=number] { width: 70px; padding: 4px 6px; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .mute { color: var(--mute); }
+  .small { font-size: 12px; }
+  .log { height: 360px; overflow-y: auto; background: #070c18; border-radius: 10px; padding: 8px; }
+  .log div { padding: 2px 0; border-bottom: 1px dashed #141e33; }
+  .log .t { color: #56657f; margin-right: 6px; }
+  .log .src { color: var(--accent); margin-right: 6px; }
+  .bar { height: 8px; background: #0c1426; border-radius: 4px; overflow: hidden; position: relative; min-width: 80px; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); }
+  .bar em { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: var(--yellow); }
+  .hist { max-height: 220px; overflow-y: auto; font-size: 13px; }
+  .hist div { padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  .pill.hit { background: #0f2a1c; color: #86efac; }
+  .pill.miss { background: #2a0f0f; color: #fca5a5; }
+  .pill.other { background: #2a220f; color: #fde68a; }
+  .pill.wait { background: #0f1f2a; color: #7dd3fc; }
+  svg text { font-family: inherit; }
+  .cupg { cursor: pointer; }
+  .flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.8); } 100% { box-shadow: 0 0 0 24px rgba(34,197,94,0); } }
+  .toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--green); color: #052e16; font-weight: 800; padding: 12px 20px; border-radius: 14px; font-size: 18px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 20; }
+  .toast.show { opacity: 1; }
+  .help { font-size: 13px; color: var(--mute); }
+  .help b { color: var(--text); }
+  code { background: #0c1426; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="toprow">
+    <h1>Splash<span>Shot</span></h1>
+    <div class="chips">
+      <span class="chip" id="chipNet"><i></i>Cloud</span>
+      <span class="chip" id="chipA"><i></i>Tray A</span>
+      <span class="chip" id="chipB"><i></i>Tray B</span>
+      <span class="chip" id="chipL"><i></i>Launcher</span>
+    </div>
+    <button class="stop" id="btnStop" title="Wheels off, turret stops, auto pauses">STOP</button>
+  </div>
+  <nav id="nav">
+    <button data-tab="game" class="active">Game</button>
+    <button data-tab="launcher">Launcher</button>
+    <button data-tab="cal">Calibrate</button>
+    <button data-tab="tray">Tray</button>
+    <button data-tab="log">Log</button>
+    <button data-tab="setup">Setup</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ======================= GAME ======================= -->
+  <section class="tab active" id="tab-game">
+    <div class="card" id="scoreCard">
+      <div class="score">
+        <div><b id="sHits">0</b><span>cups hit / 6</span></div>
+        <div><b id="sShots">0</b><span>shots</span></div>
+        <div><b id="sAcc">–</b><span>accuracy</span></div>
+        <div><b id="sTime">0:00</b><span>time</span></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2>Tray <span class="mute small" style="text-transform:none;letter-spacing:0">(tap a cup to mark / unmark it)</span></h2>
+        <div id="traySvg"></div>
+        <div class="row" style="margin-top:8px">
+          <button class="b go big" id="btnStart">Start game</button>
+          <button class="b big" id="btnZero" title="Re-zero all 6 load cells. Cups in place, no balls, hands off.">Zero tray</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Launcher</h2>
+        <div class="row">
+          <div class="seg" id="modeSeg"><button data-m="manual" class="on">Manual</button><button data-m="auto">Auto</button></div>
+        </div>
+        <div id="manualBox">
+          <div class="row"><span class="help">Aim and fire yourself on the <b>Launcher</b> tab. Every shot and every hit still counts here.</span></div>
+          <div class="row"><button class="b" data-goto="launcher">Open launcher controls</button></div>
+        </div>
+        <div id="autoBox" style="display:none">
+          <div class="status hot row" id="autoStatus">Auto is off.</div>
+          <div class="row">
+            <label><input type="checkbox" id="autoWait" checked> Wait for me to load each ball</label>
+          </div>
+          <div class="row">
+            <label>Order</label>
+            <select id="autoOrder">
+              <option value="random">Random remaining cup</option>
+              <option value="near">Nearest row first</option>
+              <option value="far">Farthest row first</option>
+              <option value="number">Cup number order</option>
+            </select>
+            <label>Gap (s)</label><input type="number" id="autoGap" value="3" min="0" step="0.5">
+          </div>
+          <div class="row">
+            <button class="b primary big" id="btnShootNext">Shoot next</button>
+            <button class="b" id="btnAutoPause">Pause auto</button>
+          </div>
+          <div class="row help">Auto aims at the cups still standing, using the numbers on the <b>Calibrate</b> tab.</div>
+        </div>
+        <h2 style="margin-top:16px">Shots</h2>
+        <div class="hist" id="hist"><div class="mute">No shots yet.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= LAUNCHER (manual) ======================= -->
+  <section class="tab" id="tab-launcher">
+    <div class="grid2">
+      <div class="card">
+        <h2>Aim</h2>
+        <div class="row">
+          <input type="range" id="aimSlider" min="-25" max="25" step="0.5" value="0">
+          <b id="aimVal" class="mono" style="font-size:16px;min-width:64px;text-align:right">0.0°</b>
+        </div>
+        <div class="row small mute">Turret is at <b id="aimNow" class="mono">–</b>&nbsp;<span id="aimMoving"></span></div>
+        <div class="row">
+          <button class="b" data-jog="-5">−5°</button><button class="b" data-jog="-1">−1°</button>
+          <button class="b" data-jog="-0.5">−½°</button><button class="b" data-jog="0.5">+½°</button>
+          <button class="b" data-jog="1">+1°</button><button class="b" data-jog="5">+5°</button>
+        </div>
+        <div class="row">
+          <button class="b" id="btnCenter">Go to 0°</button>
+          <button class="b" id="btnSetCenter" title="Tells the launcher: the way you're pointing now is 0°">Set this as 0°</button>
+          <button class="b" id="btnFlipDir" title="If + turns the wrong way">Flip turret direction</button>
+        </div>
+        <div class="row small mute">Before each session: jog until the launcher points straight at the tray's middle, then <b>Set this as 0°</b>.</div>
+        <h2 style="margin-top:14px">Aim at a cup</h2>
+        <div class="row" id="aimCupBtns"></div>
+      </div>
+      <div class="card">
+        <h2>Flywheels</h2>
+        <div class="row">
+          <label>Power</label><input type="number" id="powIn" value="1090">
+          <span class="mute small" id="powUnit">µs</span>
+          <span class="mute small">mode: <b id="powMode">us</b> (change on Calibrate)</span>
+        </div>
+        <div class="row">
+          <button class="b primary" id="btnSpin">Spin</button>
+          <button class="b warn" id="btnWheelsOff">Wheels off</button>
+        </div>
+        <div class="row small mono" id="wheelInfo">–</div>
+        <h2 style="margin-top:14px">Fire</h2>
+        <div class="row">
+          <button class="b go big" id="btnShoot" title="Aim at the slider angle, spin up, push the ball">Shoot (aim + spin + fire)</button>
+          <button class="b big" id="btnFire" title="Just push the ball now">Fire now</button>
+        </div>
+        <div class="row small mute">Shoot spins the wheels for the spin-up time on Calibrate, then fires.</div>
+        <h2 style="margin-top:14px">Pusher servo (D11)</h2>
+        <div class="row">
+          <label>Rest°</label><input type="number" id="svRest" value="20">
+          <label>Push°</label><input type="number" id="svPush" value="110">
+          <label>ms</label><input type="number" id="svMs" value="350">
+          <button class="b sm" id="btnServo">Save</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Advanced (same as the Serial Monitor commands)</h2>
+      <div class="row">
+        <input id="rawCmd" placeholder="e.g. d1, r1 1080, c2 1300, t1 1500, e, s" style="flex:1">
+        <button class="b" id="btnRawL">Send to launcher</button>
+        <button class="b" id="btnRawT">Send to tray</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= CALIBRATE ======================= -->
+  <section class="tab" id="tab-cal">
+    <div class="card">
+      <h2>Setup distance (measure once)</h2>
+      <div class="row">
+        <label>Launcher → nearest cup (cm)</label><input type="number" id="cDist" step="1">
+        <label>Cup spacing (cm)</label><input type="number" id="cSpace" step="0.5">
+      </div>
+      <div class="row">
+        <label>Tray end facing the launcher</label>
+        <select id="cFacing"><option value="apex">Point (cup 3) toward launcher</option><option value="wide">Wide side (cups 1-6-5) toward launcher</option></select>
+        <label>+ angle turns</label>
+        <select id="cTurn"><option value="1">to the launcher's right</option><option value="-1">to the launcher's left</option></select>
+        <label>Tray centre at</label><input type="number" id="cCenter" step="0.5"><span class="mute small">°</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Power</h2>
+      <div class="row">
+        <label>Mode</label>
+        <select id="cMode">
+          <option value="us">Steady ESC value (µs)</option>
+          <option value="rpm">Hold RPM (speed sensors)</option>
+          <option value="pulse">Pulse (% on, slower)</option>
+        </select>
+        <label id="cW2lab">Wheel 2 offset (µs)</label><input type="number" id="cW2" step="5">
+      </div>
+      <div class="row">
+        <label>Nearest row</label><input type="number" id="cP0">
+        <label>Middle row</label><input type="number" id="cP1">
+        <label>Farthest row</label><input type="number" id="cP2">
+        <span class="mute small" id="cUnit">µs</span>
+      </div>
+      <div class="row">
+        <label>Spin-up before firing (ms)</label><input type="number" id="cSpin" step="100">
+        <label><input type="checkbox" id="cStop"> Stop wheels after each shot</label>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Per-cup aim (auto uses these)</h2>
+      <div class="help" style="margin-bottom:8px">Angles come from the distance above. To fine-tune a cup: <b>Aim</b> at it, jog on the Launcher tab until a shot lands, then press <b>Use current aim</b>. Power trim adds to that row's power.</div>
+      <div style="overflow-x:auto">
+      <table id="calTable">
+        <thead><tr><th>Cup</th><th>Row</th><th>Angle</th><th>Trim °</th><th>Power</th><th>Trim</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="b sm" id="btnClearTrims">Clear all trims</button>
+        <span class="mute small" id="calSaved"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= TRAY ======================= -->
+  <section class="tab" id="tab-tray">
+    <div class="card">
+      <h2>Load cells</h2>
+      <div class="help" style="margin-bottom:8px">Live change on each cup's load cell. The yellow tick is the hit threshold. A ball has to push past it for 250 ms to count.</div>
+      <div style="overflow-x:auto">
+      <table id="cellTable">
+        <thead><tr><th>Cup</th><th>Board</th><th>Load cell</th><th style="width:30%">Live</th><th>Threshold</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="b primary" id="btnZero2">Zero tray</button>
+        <button class="b" id="btnLedCheck" title="Each cup lights yellow then green, one at a time">LED check</button>
+        <button class="b" id="btnDetect" title="After moving DT/SCK wires">Re-find load cells</button>
+      </div>
+      <div class="row help">Calibrate with a ball: cup with water on the puck, press the cup's <b>Ball cal</b>, place a ball when the Log says so. Its LED blinks green while it waits.</div>
+    </div>
+  </section>
+
+  <!-- ======================= LOG ======================= -->
+  <section class="tab" id="tab-log">
+    <div class="card">
+      <h2>Log</h2>
+      <div class="log mono" id="log"></div>
+      <div class="row" style="margin-top:8px"><button class="b sm" id="btnClearLog">Clear</button></div>
+    </div>
+  </section>
+
+  <!-- ======================= SETUP ======================= -->
+  <section class="tab" id="tab-setup">
+    <div class="card">
+      <h2>Boards</h2>
+      <table id="boardTable">
+        <thead><tr><th>Board</th><th>Status</th><th>MAC (register on AirPennNet-Device)</th><th>IP</th><th>Signal</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>Connection</h2>
+      <div class="row"><label style="min-width:60px">Broker</label><input id="setBroker" style="flex:1"></div>
+      <div class="row"><label style="min-width:60px">Topic</label><input id="setRoot" style="flex:1"></div>
+      <div class="row"><button class="b primary" id="btnReconnect">Save and reconnect</button></div>
+      <div class="row help">The Topic must match <code>TOPIC_ROOT</code> in each board's <code>arduino_secrets.h</code>. The boards and this app both connect out to the broker, so they work on AirPennNet-Device even though devices there can't see each other, and from a phone on cellular too.</div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="mqtt.min.js"></script>
+<script src="common.js"></script>
+<script>
+"use strict";
+// ======================================================================
+// state
+// ======================================================================
+const $ = (id) => document.getElementById(id);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem("ss." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem("ss." + k, JSON.stringify(v)); } catch {} },
+};
+let settings = { broker: LS.get("broker", DEFAULTS.broker), root: LS.get("root", DEFAULTS.root) };
+let client = null, cloudUp = false;
+const boards = {
+  A: { state: null, seen: 0, online: null },
+  B: { state: null, seen: 0, online: null },
+  L: { state: null, seen: 0, online: null },
+};
+let cal = fillCal(LS.get("cal", null));
+let calRev = LS.get("calRev", 0);
+let game = LS.get("game", null) || freshGame(0);
+let uiMode = LS.get("mode", "manual");
+let logLines = [];
+let pendingShot = null;          // shot waiting to see if a cup gets hit
+const RESULT_WINDOW_MS = 4000;
+const seenShots = new Map();     // shot n -> time (de-duplicate)
+
+function freshGame(gid) {
+  return { gid, rev: Date.now(), hits: [false, false, false, false, false, false], shots: 0, startedAt: Date.now(), endedAt: null, history: [] };
+}
+const T = (sub) => settings.root + "/" + sub;
+const hitsCount = () => game.hits.filter(Boolean).length;
+const remaining = () => CUPS.filter((n) => !game.hits[n - 1]);
+
+function boardLive(k) {
+  const b = boards[k];
+  return b.online === "1" && Date.now() - b.seen < (k === "L" ? 7000 : 5000);
+}
+
+// ======================================================================
+// MQTT
+// ======================================================================
+function connect() {
+  if (client) { try { client.end(true); } catch {} }
+  cloudUp = false; render();
+  client = mqtt.connect(settings.broker, {
+    clientId: "ss-app-" + Math.random().toString(16).slice(2, 10),
+    keepalive: 20, reconnectPeriod: 2000, connectTimeout: 8000, clean: true,
+  });
+  client.on("connect", () => {
+    cloudUp = true;
+    client.subscribe(settings.root + "/#", { qos: 1 });
+    addLog("app", "Connected to " + settings.broker);
+    heartbeat();
+    render();
+  });
+  client.on("close", () => { if (cloudUp) addLog("app", "Cloud connection lost, retrying..."); cloudUp = false; render(); });
+  client.on("error", (e) => addLog("app", "Cloud error: " + e.message));
+  client.on("message", onMessage);
+}
+
+function pub(sub, msg, retain = false) {
+  if (!client || !cloudUp) { addLog("app", "Not connected - couldn't send " + sub + " " + msg); return false; }
+  client.publish(T(sub), msg, { qos: 1, retain });
+  return true;
+}
+const trayCmd = (c) => { addLog("you", "tray ← " + c); return pub("tray/cmd", c); };
+const launcherCmd = (c) => { addLog("you", "launcher ← " + c); return pub("launcher/cmd", c); };
+function ledString() { return game.hits.map((h) => (h ? "1" : "0")).join(""); }
+function publishLeds() { pub("tray/leds", ledString(), true); }
+function publishGame() { LS.set("game", game); pub("app/game", JSON.stringify(game), true); }
+function publishCal() {
+  calRev = Date.now(); LS.set("cal", cal); LS.set("calRev", calRev);
+  pub("app/cal", JSON.stringify({ rev: calRev, cal }), true);
+  $("calSaved").textContent = "Saved (shared with every open copy of the app)";
+}
+function heartbeat() {
+  if (!cloudUp) return;
+  client.publish(T("app/hb"), String(game.gid), { qos: 0 });
+  publishLeds();
+}
+setInterval(heartbeat, 3000);
+
+function onMessage(topic, buf) {
+  if (!topic.startsWith(settings.root + "/")) return;
+  const sub = topic.slice(settings.root.length + 1);
+  const text = buf.toString();
+  let m;
+  if ((m = sub.match(/^tray\/([AB])\/(state|online|event|log)$/))) {
+    const k = m[1], b = boards[k];
+    if (m[2] === "online") { b.online = text; if (text === "0") addLog("app", "Tray " + k + " went offline"); }
+    else if (m[2] === "state") { const s = parseJ(text); if (s) { b.state = s; b.seen = Date.now(); if (b.online === null) b.online = "1"; onTrayState(k, s); } }
+    else if (m[2] === "event") { const e = parseJ(text); if (e && e.t === "hit") onHit(e.cup, "Tray " + k); }
+    else if (m[2] === "log") addLog("tray " + k, text);
+  } else if ((m = sub.match(/^launcher\/(state|online|event|log)$/))) {
+    const b = boards.L;
+    if (m[1] === "online") { b.online = text; if (text === "0") addLog("app", "Launcher went offline"); }
+    else if (m[1] === "state") { const s = parseJ(text); if (s) { b.state = s; b.seen = Date.now(); if (b.online === null) b.online = "1"; } }
+    else if (m[1] === "event") { const e = parseJ(text); if (e && e.t === "shot") onShot(e); }
+    else if (m[1] === "log") addLog("launcher", text);
+  } else if (sub === "app/game") {
+    const g = parseJ(text);
+    if (g && g.rev > game.rev) { game = g; LS.set("game", game); }
+  } else if (sub === "app/cal") {
+    const c = parseJ(text);
+    if (c && c.rev > calRev) { cal = fillCal(c.cal); calRev = c.rev; LS.set("cal", cal); LS.set("calRev", calRev); fillCalInputs(); }
+  }
+  render();
+}
+function parseJ(t) { try { return JSON.parse(t); } catch { return null; } }
+
+// ======================================================================
+// game logic
+// ======================================================================
+function onTrayState(k, s) {
+  // a board that rebooted mid-game comes back with game 0: tell it the current game
+  if (s.g === 0 && game.gid) trayCmd("g " + game.gid);
+  // a hit the board latched but whose event we missed
+  if (s.g === game.gid && Array.isArray(s.cups)) for (const c of s.cups) if (c.hit && !game.hits[c.n - 1]) onHit(c.n, "Tray " + k + " (catch-up)");
+}
+
+function onHit(cup, src) {
+  cup = +cup;
+  if (!(cup >= 1 && cup <= 6) || game.hits[cup - 1]) return;
+  game.hits[cup - 1] = true;
+  game.rev = Date.now();
+  if (pendingShot) {
+    pendingShot.entry.result = cup;
+    clearTimeout(pendingShot.timer);
+    const done = pendingShot; pendingShot = null;
+    shotResolved(done.entry);
+  } else {
+    game.history.unshift({ t: Date.now(), hit: cup, noShot: true });
+  }
+  if (hitsCount() === 6 && !game.endedAt) game.endedAt = Date.now();
+  addLog("app", `Cup ${cup} HIT (${src})`);
+  toast(hitsCount() === 6 ? `All 6 cups! ${game.shots} shots` : `Cup ${cup} hit!`);
+  const card = $("scoreCard"); card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
+  publishGame(); publishLeds();
+  if (hitsCount() === 6) autoFinish();
+}
+
+function onShot(e) {
+  const now = Date.now();
+  for (const [n, t] of seenShots) if (now - t > 15000) seenShots.delete(n);
+  if (seenShots.has(e.n)) return;
+  seenShots.set(e.n, now);
+  game.shots++;
+  game.rev = now;
+  const entry = { t: now, n: game.shots, deg: e.deg, target: auto.target || null, result: null };
+  game.history.unshift(entry);
+  if (game.history.length > 60) game.history.length = 60;
+  if (pendingShot) { clearTimeout(pendingShot.timer); pendingShot.entry.result = 0; }
+  pendingShot = { entry, timer: setTimeout(() => { entry.result = 0; pendingShot = null; shotResolved(entry); }, RESULT_WINDOW_MS) };
+  publishGame();
+  if (auto.phase === "shooting") { clearTimeout(auto.timer); auto.phase = "result"; renderAuto(); }
+}
+
+function shotResolved(entry) {
+  game.rev = Date.now();
+  publishGame();
+  if (auto.on && auto.phase === "result") autoAfterResult(entry);
+  render();
+}
+
+function startGame() {
+  if (pendingShot) { clearTimeout(pendingShot.timer); pendingShot = null; }
+  game = freshGame(Math.floor(Date.now() / 1000) % 1000000);
+  publishGame();
+  trayCmd("r " + game.gid);
+  publishLeds();
+  addLog("app", "New game " + game.gid + ". Tray zeroing - hands off for a second.");
+  if (uiMode === "auto") setTimeout(autoStart, 1500);
+  render();
+}
+
+function toggleCup(n) {
+  if (game.hits[n - 1]) {
+    if (!confirm(`Put cup ${n} back in play?`)) return;
+    game.hits[n - 1] = false; game.endedAt = null;
+    trayCmd(`h${n} 0`);
+  } else {
+    if (!confirm(`Mark cup ${n} as hit?`)) return;
+    game.hits[n - 1] = true;
+    if (hitsCount() === 6) game.endedAt = Date.now();
+    trayCmd(`h${n} 1`);
+  }
+  game.rev = Date.now();
+  publishGame(); publishLeds(); render();
+}
+
+// ======================================================================
+// auto mode (runs only in the copy of the app that started it)
+// ======================================================================
+const auto = { on: false, phase: "idle", target: null, timer: null, msg: "" };
+
+function pickTarget() {
+  const left = remaining();
+  if (!left.length) return null;
+  const t = cupTargets(cal);
+  const order = $("autoOrder").value;
+  if (order === "number") return left[0];
+  if (order === "near") return left.sort((a, b) => t[a].row - t[b].row || a - b)[0];
+  if (order === "far") return left.sort((a, b) => t[b].row - t[a].row || a - b)[0];
+  return left[Math.floor(Math.random() * left.length)];
+}
+
+function autoStart() {
+  if (!boardLive("L")) { toast("Launcher is offline"); addLog("app", "Auto: launcher is offline."); return; }
+  auto.on = true;
+  addLog("app", "Auto started.");
+  if ($("autoWait").checked) { auto.target = pickTarget(); auto.phase = "load"; renderAuto(); }
+  else autoShoot();
+}
+
+function autoShoot() {
+  clearTimeout(auto.timer);
+  if (!auto.on) return;
+  if (!boardLive("L")) { autoPause("Launcher went offline."); return; }
+  const n = auto.target && !game.hits[auto.target - 1] ? auto.target : pickTarget();
+  if (!n) { autoFinish(); return; }
+  auto.target = n;
+  const t = cupTargets(cal)[n];
+  launcherCmd(`${wheelCmd(cal, t.power)};shoot ${t.deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
+  auto.phase = "shooting";
+  auto.timer = setTimeout(() => { if (auto.phase === "shooting") autoPause("No shot reported in 25 s. Check the launcher."); }, 25000);
+  renderAuto();
+}
+
+function autoAfterResult(entry) {
+  const r = entry.result;
+  auto.msg = r === auto.target ? `Shot ${entry.n}: hit cup ${r}!` : r ? `Shot ${entry.n}: aimed at ${auto.target}, landed in cup ${r}` : `Shot ${entry.n}: missed cup ${auto.target}`;
+  if (hitsCount() === 6) { autoFinish(); return; }
+  clearTimeout(auto.timer);
+  auto.target = pickTarget();
+  if ($("autoWait").checked) { auto.phase = "load"; }
+  else {
+    auto.phase = "gap";
+    auto.timer = setTimeout(autoShoot, Math.max(0, +$("autoGap").value || 0) * 1000);
+  }
+  renderAuto();
+}
+
+function autoPause(why) {
+  clearTimeout(auto.timer);
+  auto.on = false; auto.phase = "idle";
+  auto.msg = why || "Paused.";
+  addLog("app", "Auto: " + auto.msg);
+  renderAuto();
+}
+function autoFinish() {
+  if (!auto.on && auto.phase === "idle") return;
+  clearTimeout(auto.timer);
+  auto.on = false; auto.phase = "idle";
+  auto.msg = `All cups down in ${game.shots} shots. Press Start game to go again.`;
+  launcherCmd("off");
+  renderAuto();
+}
+
+// ======================================================================
+// rendering
+// ======================================================================
+let renderQueued = false;
+function render() {
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(() => { renderQueued = false; renderNow(); });
+}
+
+function chip(el, on, label, extra) {
+  el.className = "chip " + (on === null ? "" : on ? "on" : "off");
+  el.innerHTML = "<i></i>" + label + (extra ? ` <span class="mute">${extra}</span>` : "");
+}
+
+function renderNow() {
+  chip($("chipNet"), cloudUp, "Cloud");
+  chip($("chipA"), boardLive("A"), "Tray A");
+  chip($("chipB"), boardLive("B"), "Tray B");
+  chip($("chipL"), boardLive("L"), "Launcher");
+
+  $("sHits").textContent = hitsCount();
+  $("sShots").textContent = game.shots;
+  $("sAcc").textContent = game.shots ? Math.round((100 * game.history.filter((h) => h.n && h.result).length) / game.shots) + "%" : "–";
+
+  $("traySvg").innerHTML = traySvg();
+  renderHistory();
+  renderAuto();
+  renderLauncher();
+  renderCells();
+  renderBoards();
+  renderCalTable(false);
+}
+
+function cupState(n) {
+  const k = BOARD_OF(n), b = boards[k];
+  const c = b.state && b.state.cups ? b.state.cups.find((x) => x.n === n) : null;
+  return { live: boardLive(k), c };
+}
+
+function traySvg() {
+  const t = cupTargets(cal);
+  const P = 86, R = 36, cx = 170;
+  const yOf = (depth) => 52 + (2 * ROW_H - depth) * P;
+  const xOf = (X) => cx + (X / cal.spacingCm) * P;
+  let s = `<svg viewBox="0 0 340 360" width="100%" style="max-width:420px;display:block;margin:0 auto">`;
+  // aim line from the launcher
+  const L = boards.L.state;
+  const lx = cx, ly = 335;
+  if (L && boardLive("L")) {
+    const rel = ((L.aim - cal.centerDeg) * cal.turnSign) * Math.PI / 180;
+    const Fmid = +cal.distCm + ROW_H * cal.spacingCm;
+    const X = Math.tan(rel) * Fmid;
+    const tx = xOf(X), ty = yOf(ROW_H);
+    const dx = tx - lx, dy = ty - ly, k = (ly - 20) / -dy;
+    s += `<line x1="${lx}" y1="${ly}" x2="${lx + dx * k}" y2="20" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 5" opacity=".8"/>`;
+  }
+  for (const n of CUPS) {
+    const p = t[n], x = xOf(p.X), y = yOf(p.depth);
+    const hit = game.hits[n - 1];
+    const { live, c } = cupState(n);
+    const missing = live && c && !c.ok;
+    const fill = hit ? "#14532d" : "#3b3209";
+    const stroke = hit ? "#22c55e" : missing ? "#64748b" : "#facc15";
+    const target = auto.on && auto.target === n;
+    let ring = "";
+    if (live && c && c.ok && !hit && c.thr) {
+      const f = Math.max(0, Math.min(1, c.d / (2 * c.thr)));
+      const circ = 2 * Math.PI * (R - 6);
+      ring = `<circle cx="${x}" cy="${y}" r="${R - 6}" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="${circ * f} ${circ}" transform="rotate(-90 ${x} ${y})" opacity=".85"/>`;
+    }
+    s += `<g class="cupg" data-cup="${n}">`;
+    if (target) s += `<circle cx="${x}" cy="${y}" r="${R + 6}" fill="none" stroke="#38bdf8" stroke-width="3"/>`;
+    s += `<circle cx="${x}" cy="${y}" r="${R}" fill="${fill}" stroke="${stroke}" stroke-width="3" ${missing ? 'stroke-dasharray="6 5"' : ""}/>`;
+    s += ring;
+    s += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="24" font-weight="800" fill="${hit ? "#bbf7d0" : "#fef9c3"}">${n}</text>`;
+    s += `<text x="${x}" y="${y + 21}" text-anchor="middle" font-size="9.5" fill="#cbd5e1">${missing ? "no load cell" : PUCK_NAMES[n]}</text>`;
+    s += `</g>`;
+  }
+  s += `<rect x="${lx - 22}" y="${ly - 10}" width="44" height="20" rx="6" fill="#17223a" stroke="#38bdf8"/>`;
+  s += `<text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="10" fill="#7dd3fc">launcher</text>`;
+  if (L && boardLive("L")) s += `<text x="${lx + 30}" y="${ly + 4}" font-size="11" fill="#7dd3fc">${L.aim.toFixed(1)}°</text>`;
+  return s + `</svg>`;
+}
+
+function renderHistory() {
+  const el = $("hist");
+  if (!game.history.length) { el.innerHTML = '<div class="mute">No shots yet.</div>'; return; }
+  el.innerHTML = game.history.slice(0, 40).map((h) => {
+    const time = new Date(h.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    if (h.noShot) return `<div><span class="pill hit">cup ${h.hit}</span> hit (not from a launcher shot) <span class="mute small">${time}</span></div>`;
+    let r;
+    if (h.result === null) r = '<span class="pill wait">in flight</span>';
+    else if (!h.result) r = '<span class="pill miss">miss</span>';
+    else if (h.target && h.result !== h.target) r = `<span class="pill other">cup ${h.result}</span>`;
+    else r = `<span class="pill hit">cup ${h.result}</span>`;
+    return `<div>Shot ${h.n} ${r} ${h.target ? `<span class="mute small">aimed at ${h.target}</span>` : ""} <span class="mute small">${h.deg != null ? h.deg + "° · " : ""}${time}</span></div>`;
+  }).join("");
+}
+
+function renderAuto() {
+  $("modeSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.m === uiMode));
+  $("manualBox").style.display = uiMode === "manual" ? "" : "none";
+  $("autoBox").style.display = uiMode === "auto" ? "" : "none";
+  const t = auto.target ? cupTargets(cal)[auto.target] : null;
+  const next = t ? `cup ${t.n} at ${t.deg.toFixed(1)}°, power ${t.power} ${powerUnit(cal.mode)}` : "";
+  let msg;
+  if (!auto.on) msg = auto.msg || "Auto is off. Press Start game (or Shoot next) to begin.";
+  else if (auto.phase === "load") msg = `${auto.msg ? auto.msg + " · " : ""}<b>Load a ball</b>, then Shoot next → ${next}`;
+  else if (auto.phase === "shooting") msg = `Shooting at ${next}...`;
+  else if (auto.phase === "result") msg = `Shot away - watching the cups...`;
+  else if (auto.phase === "gap") msg = `${auto.msg} · next: ${next}`;
+  else msg = auto.msg;
+  $("autoStatus").innerHTML = msg;
+  $("btnShootNext").disabled = auto.on && auto.phase !== "load";
+  $("btnAutoPause").disabled = !auto.on;
+}
+
+function renderLauncher() {
+  const L = boards.L.state, live = boardLive("L");
+  if (L) {
+    const lim = L.limit || 25;
+    const sl = $("aimSlider");
+    sl.min = -lim; sl.max = lim;
+    $("aimNow").textContent = L.aim.toFixed(1) + "°";
+    $("aimMoving").textContent = L.moving ? "(moving to " + L.goal.toFixed(1) + "°)" : "";
+    $("wheelInfo").textContent = L.w.map((w, i) => `W${i + 1}: ${w.m}${w.m !== "OFF" ? " " + w.tgt : ""} · ${w.rpm} rpm`).join("   |   ") + (live ? "" : "  (launcher offline)");
+    if (document.activeElement !== $("svRest") && L.servo) { $("svRest").value = L.servo[0]; $("svPush").value = L.servo[1]; $("svMs").value = L.servo[2]; }
+  } else {
+    $("aimNow").textContent = "–"; $("wheelInfo").textContent = "Launcher hasn't reported yet.";
+  }
+  $("powMode").textContent = cal.mode;
+  $("powUnit").textContent = powerUnit(cal.mode);
+  if (!$("aimCupBtns").childElementCount) {
+    $("aimCupBtns").innerHTML = CUPS.map((n) => `<button class="b sm" data-aimcup="${n}">Cup ${n}</button>`).join("");
+  }
+}
+
+function renderCells() {
+  const tb = $("cellTable").querySelector("tbody");
+  const focused = document.activeElement && tb.contains(document.activeElement);
+  if (focused) return;
+  tb.innerHTML = CUPS.map((n) => {
+    const { live, c } = cupState(n);
+    let cellTxt, bar = "";
+    if (!live) cellTxt = '<span class="mute">board offline</span>';
+    else if (!c || !c.ok) cellTxt = '<span style="color:var(--red)">not found</span>';
+    else {
+      cellTxt = `<span style="color:var(--green)">OK</span>${c.cal ? "" : ' <span class="mute small">(default)</span>'}${c.bump ? ' <span class="pill other">bumped</span>' : ""}`;
+      const f = Math.max(0, Math.min(1, c.d / (2 * c.thr)));
+      bar = `<div class="bar"><i style="width:${f * 100}%"></i><em></em></div><span class="mono small">${c.d}</span>`;
+    }
+    const thr = c ? c.thr : "";
+    return `<tr><td><b>${n}</b> <span class="mute small">${PUCK_NAMES[n]}</span></td><td>${BOARD_OF(n)}</td><td>${cellTxt}</td><td>${bar}</td>
+      <td><input type="number" data-thr="${n}" value="${thr}" style="width:72px"></td>
+      <td style="white-space:nowrap"><button class="b sm" data-zero="${n}">Zero</button> <button class="b sm" data-ballcal="${n}">Ball cal</button> <button class="b sm" data-swap="${n}">Swap colours</button></td></tr>`;
+  }).join("");
+}
+
+function renderBoards() {
+  const rows = [["A", "Tray A (cups 1-3)"], ["B", "Tray B (cups 4-6)"], ["L", "Launcher"]];
+  $("boardTable").querySelector("tbody").innerHTML = rows.map(([k, name]) => {
+    const b = boards[k], s = b.state, live = boardLive(k);
+    const st = live ? '<span style="color:var(--green)">online</span>' : b.state ? '<span style="color:var(--red)">offline</span>' : '<span class="mute">never seen</span>';
+    return `<tr><td>${name}</td><td>${st}</td><td class="mono">${s ? s.mac : "–"}</td><td class="mono">${s ? s.ip : "–"}</td><td>${s ? s.rssi + " dBm" : "–"}</td></tr>`;
+  }).join("");
+}
+
+// calibration table: rebuilt when cal changes; live numbers updated in place
+let calTableKey = "";
+function renderCalTable(force) {
+  const t = cupTargets(cal);
+  const key = JSON.stringify(cal);
+  const tb = $("calTable").querySelector("tbody");
+  if (force || key !== calTableKey) {
+    if (!force && tb.contains(document.activeElement)) return;
+    calTableKey = key;
+    const rowName = ["nearest", "middle", "farthest"];
+    tb.innerHTML = CUPS.map((n) => {
+      const p = t[n];
+      return `<tr><td><b>${n}</b> <span class="mute small">${PUCK_NAMES[n]}</span></td><td class="small">${rowName[p.row]}</td>
+        <td class="mono"><b>${p.deg.toFixed(1)}°</b></td>
+        <td><input type="number" step="0.1" data-trimdeg="${n}" value="${cal.trims[n].deg}"></td>
+        <td class="mono"><b>${p.power}</b></td>
+        <td><input type="number" step="1" data-trimpow="${n}" value="${cal.trims[n].pow}"></td>
+        <td style="white-space:nowrap"><button class="b sm" data-calaim="${n}">Aim</button> <button class="b sm" data-caltest="${n}">Test shot</button> <button class="b sm" data-caluse="${n}">Use current aim</button></td></tr>`;
+    }).join("");
+  }
+}
+
+function fillCalInputs() {
+  $("cDist").value = cal.distCm; $("cSpace").value = cal.spacingCm; $("cFacing").value = cal.facing;
+  $("cTurn").value = String(cal.turnSign); $("cCenter").value = cal.centerDeg; $("cMode").value = cal.mode;
+  $("cW2").value = cal.w2Offset; $("cP0").value = cal.rowPower[0]; $("cP1").value = cal.rowPower[1]; $("cP2").value = cal.rowPower[2];
+  $("cSpin").value = cal.spinMs; $("cStop").checked = !!cal.stopAfter;
+  $("cUnit").textContent = powerUnit(cal.mode);
+  $("cW2").style.display = $("cW2lab").style.display = cal.mode === "us" ? "" : "none";
+  if (!$("powIn").dataset.touched) $("powIn").value = cal.rowPower[1];
+  renderCalTable(true);
+}
+
+let calTimer = null;
+function readCalInputs() {
+  cal.distCm = +$("cDist").value || cal.distCm;
+  cal.spacingCm = +$("cSpace").value || cal.spacingCm;
+  cal.facing = $("cFacing").value;
+  cal.turnSign = +$("cTurn").value;
+  cal.centerDeg = +$("cCenter").value || 0;
+  cal.mode = $("cMode").value;
+  cal.w2Offset = +$("cW2").value || 0;
+  cal.rowPower = [+$("cP0").value, +$("cP1").value, +$("cP2").value];
+  cal.spinMs = +$("cSpin").value || 0;
+  cal.stopAfter = $("cStop").checked;
+  $("cUnit").textContent = powerUnit(cal.mode);
+  $("cW2").style.display = $("cW2lab").style.display = cal.mode === "us" ? "" : "none";
+  calChanged();
+}
+function calChanged() {
+  $("calSaved").textContent = "Saving...";
+  clearTimeout(calTimer);
+  calTimer = setTimeout(publishCal, 600);
+  render();
+}
+
+// ======================================================================
+// log + toast
+// ======================================================================
+function addLog(src, text) {
+  logLines.push({ t: new Date(), src, text });
+  if (logLines.length > 400) logLines.shift();
+  const el = $("log");
+  const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+  const d = document.createElement("div");
+  d.innerHTML = `<span class="t">${logLines.at(-1).t.toLocaleTimeString()}</span><span class="src">${src}</span>`;
+  d.appendChild(document.createTextNode(text));
+  el.appendChild(d);
+  while (el.childElementCount > 400) el.firstChild.remove();
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+let toastTimer = null;
+function toast(msg) {
+  const el = $("toast"); el.textContent = msg; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+// ======================================================================
+// wiring
+// ======================================================================
+$("nav").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + name));
+}
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-goto],[data-cup],[data-jog],[data-aimcup],[data-zero],[data-ballcal],[data-swap],[data-calaim],[data-caltest],[data-caluse]");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.goto) showTab(d.goto);
+  else if (d.cup) toggleCup(+d.cup);
+  else if (d.jog) launcherCmd("j " + d.jog);
+  else if (d.aimcup || d.calaim) { const n = +(d.aimcup || d.calaim); const deg = cupTargets(cal)[n].deg; $("aimSlider").value = deg; $("aimVal").textContent = deg.toFixed(1) + "°"; launcherCmd("a " + deg); }
+  else if (d.caltest) {
+    const p = cupTargets(cal)[+d.caltest];
+    launcherCmd(`${wheelCmd(cal, p.power)};shoot ${p.deg} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
+  }
+  else if (d.caluse) {
+    const n = +d.caluse, L = boards.L.state;
+    if (!L) { toast("Launcher hasn't reported its angle"); return; }
+    const p = cupTargets(cal)[n];
+    cal.trims[n].deg = Math.round((L.goal - p.geoDeg) * 10) / 10;
+    renderCalTable(true); calChanged();
+    toast(`Cup ${n} now aims at ${L.goal.toFixed(1)}°`);
+  }
+  else if (d.zero) trayCmd("z" + d.zero);
+  else if (d.ballcal) { trayCmd("b" + d.ballcal); showTab("log"); }
+  else if (d.swap) trayCmd("c" + d.swap);
+});
+
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.dataset.thr) { const v = Math.round(+el.value); if (v > 0) trayCmd(`t${el.dataset.thr} ${v}`); el.blur(); }
+  if (el.dataset.trimdeg) { cal.trims[+el.dataset.trimdeg].deg = +el.value || 0; calChanged(); }
+  if (el.dataset.trimpow) { cal.trims[+el.dataset.trimpow].pow = +el.value || 0; calChanged(); }
+});
+["cDist", "cSpace", "cFacing", "cTurn", "cCenter", "cMode", "cW2", "cP0", "cP1", "cP2", "cSpin", "cStop"].forEach((id) => $(id).addEventListener("change", readCalInputs));
+$("btnClearTrims").onclick = () => { if (!confirm("Clear every cup's angle and power trim?")) return; for (const n of CUPS) cal.trims[n] = { deg: 0, pow: 0 }; renderCalTable(true); calChanged(); };
+
+$("btnStop").onclick = () => { launcherCmd("x"); if (auto.on) autoPause("STOP pressed."); toast("STOP sent"); };
+$("btnStart").onclick = () => { if (hitsCount() && !game.endedAt && !confirm("Start a new game? The current score resets.")) return; startGame(); };
+$("btnZero").onclick = $("btnZero2").onclick = () => { trayCmd("z"); toast("Zeroing - hands off"); };
+$("btnLedCheck").onclick = () => trayCmd("i");
+$("btnDetect").onclick = () => trayCmd("d");
+$("modeSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  uiMode = b.dataset.m; LS.set("mode", uiMode);
+  if (uiMode === "manual" && auto.on) autoPause("Switched to manual.");
+  renderAuto();
+});
+$("btnShootNext").onclick = () => { if (!auto.on) { autoStart(); if (auto.on && auto.phase === "load") autoShoot(); } else autoShoot(); };
+$("btnAutoPause").onclick = () => autoPause("Paused.");
+
+$("aimSlider").addEventListener("input", () => { $("aimVal").textContent = (+$("aimSlider").value).toFixed(1) + "°"; });
+$("aimSlider").addEventListener("change", () => launcherCmd("a " + $("aimSlider").value));
+$("btnCenter").onclick = () => { launcherCmd("h"); $("aimSlider").value = 0; $("aimVal").textContent = "0.0°"; };
+$("btnSetCenter").onclick = () => { if (confirm("Is the launcher pointing straight at the middle of the tray right now?")) { launcherCmd("z"); $("aimSlider").value = 0; $("aimVal").textContent = "0.0°"; } };
+$("btnFlipDir").onclick = () => launcherCmd("f");
+$("powIn").addEventListener("input", () => { $("powIn").dataset.touched = "1"; });
+$("btnSpin").onclick = () => launcherCmd(wheelCmd(cal, +$("powIn").value));
+$("btnWheelsOff").onclick = () => launcherCmd("off");
+$("btnShoot").onclick = () => launcherCmd(`${wheelCmd(cal, +$("powIn").value)};shoot ${$("aimSlider").value} ${cal.spinMs} ${cal.stopAfter ? 1 : 0}`);
+$("btnFire").onclick = () => launcherCmd("fire");
+$("btnServo").onclick = () => launcherCmd(`servo ${+$("svRest").value} ${+$("svPush").value} ${+$("svMs").value}`);
+$("btnRawL").onclick = () => { const v = $("rawCmd").value.trim(); if (v) launcherCmd(v); };
+$("btnRawT").onclick = () => { const v = $("rawCmd").value.trim(); if (v) trayCmd(v); };
+$("btnClearLog").onclick = () => { $("log").innerHTML = ""; logLines = []; };
+$("setBroker").value = settings.broker; $("setRoot").value = settings.root;
+$("btnReconnect").onclick = () => {
+  settings.broker = $("setBroker").value.trim() || DEFAULTS.broker;
+  settings.root = $("setRoot").value.trim().replace(/\/+$/, "") || DEFAULTS.root;
+  LS.set("broker", settings.broker); LS.set("root", settings.root);
+  for (const k of Object.keys(boards)) boards[k] = { state: null, seen: 0, online: null };
+  connect();
+};
+
+setInterval(() => {
+  const end = game.endedAt || Date.now();
+  const sec = Math.max(0, Math.floor((end - game.startedAt) / 1000));
+  $("sTime").textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  render();
+}, 1000);
+
+fillCalInputs();
+renderAuto();
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SplashShot - pretend boards</title>
+<style>
+  body { background:#0a1020; color:#e7edf7; font:14px -apple-system, sans-serif; margin:16px; }
+  button { background:#17223a; color:#e7edf7; border:1px solid #24314d; border-radius:8px; padding:8px 12px; margin:3px; cursor:pointer; }
+  .g { background:#14532d; } .y { background:#3b3209; }
+  #log { font:12px ui-monospace, monospace; height:300px; overflow:auto; background:#070c18; padding:8px; border-radius:8px; }
+  .card { background:#111a2e; border:1px solid #24314d; border-radius:12px; padding:12px; margin-bottom:12px; }
+</style></head>
+<body>
+<h2>Pretend boards (no hardware)</h2>
+<p>Pretends to be Tray A, Tray B and the Launcher on the same cloud topic as the app. Open the app in another tab.</p>
+<div class="card">
+  <b>Drop a ball in a cup:</b><div id="cups"></div>
+  <label><input type="checkbox" id="autoLand" checked> Launcher shots land on their own</label>
+  accuracy <input type="number" id="acc" value="60" style="width:60px">%
+</div>
+<div class="card">Launcher: <span id="lstate">–</span></div>
+<div class="card"><div id="log"></div></div>
+<script src="mqtt.min.js"></script>
+<script src="common.js"></script>
+<script>
+const root = localStorage.getItem("ss.root") ? JSON.parse(localStorage.getItem("ss.root")) : DEFAULTS.root;
+const broker = localStorage.getItem("ss.broker") ? JSON.parse(localStorage.getItem("ss.broker")) : DEFAULTS.broker;
+const T = (s) => root + "/" + s;
+const log = (m) => { const d = document.createElement("div"); d.textContent = new Date().toLocaleTimeString() + "  " + m; const l = document.getElementById("log"); l.appendChild(d); l.scrollTop = 1e9; };
+let cal = fillCal(null);
+const leds = [0,0,0,0,0,0];
+
+function makeClient(id) {
+  const c = mqtt.connect(broker, { clientId: "ss-sim-" + id.replace("/", "") + Math.random().toString(16).slice(2, 6),
+    will: { topic: T(id + "/online"), payload: "0", retain: true, qos: 1 } });
+  c.on("connect", () => { c.publish(T(id + "/online"), "1", { retain: true, qos: 1 }); log(id + " connected"); });
+  return c;
+}
+
+// ---------------- trays ----------------
+const trays = {};
+for (const [k, first] of [["A", 1], ["B", 4]]) {
+  const id = "tray/" + k, c = makeClient(id);
+  const t = trays[k] = { k, first, c, g: 0, hit: [0,0,0], d: [0,0,0], thr: [600,600,600], swap: [0,0,0] };
+  t.state = () => JSON.stringify({ board: k, first, g: t.g, app: 1, mac: k === "A" ? "F4:12:FA:00:00:0A" : "F4:12:FA:00:00:0B",
+    ip: "10.0.0." + (10 + first), rssi: -58, up: Math.floor(performance.now() / 1000),
+    cups: [0,1,2].map((p) => ({ n: first + p, ok: 1, hit: t.hit[p], d: Math.round(t.d[p] + (Math.random() * 40 - 20)), thr: t.thr[p], cal: 1, bump: 0, swap: t.swap[p] })) });
+  t.pubState = () => c.publish(T(id + "/state"), t.state(), { retain: true });
+  t.say = (m) => c.publish(T(id + "/log"), m);
+  c.on("connect", () => { c.subscribe(T("tray/cmd")); c.subscribe(T("tray/leds")); t.pubState(); });
+  c.on("message", (topic, buf) => {
+    const s = buf.toString().trim();
+    if (topic.endsWith("tray/leds")) { for (let i = 0; i < 6; i++) leds[i] = s[i] === "1" ? 1 : 0; drawCups(); return; }
+    const ch = s[0], rest = s.slice(1).trim(), n = parseInt(rest), p = n - first, mine = p >= 0 && p < 3;
+    if (ch === "r") { t.g = +rest || 0; t.hit = [0,0,0]; t.d = [0,0,0]; t.say(">> NEW GAME " + t.g + " on board " + k); }
+    else if (ch === "g") t.g = +rest;
+    else if (ch === "z") { if (rest) { if (mine) t.d[p] = 0; } else t.d = [0,0,0]; t.say(">> Board " + k + " zeroed."); }
+    else if (ch === "h" && mine) { const parts = rest.split(" "); t.hit[p] = parts.length > 1 ? +parts[1] : 1 - t.hit[p]; }
+    else if (ch === "t" && mine) { t.thr[p] = +rest.split(" ")[1]; t.say(">> Cup " + n + " threshold = " + t.thr[p]); }
+    else if (ch === "c" && mine) { t.swap[p] ^= 1; t.say(">> Cup " + n + " colors swapped (saved)."); }
+    else if (ch === "b" && mine) { t.say(">> CALIBRATE cup " + n + " (pretend): saved, hit above 450"); t.thr[p] = 450; }
+    else if (ch === "i") t.say(">> LED CHECK on board " + k + " (pretend)");
+    else if (ch === "d") t.say(">> Finding load cells... all 3 OK (pretend)");
+    t.pubState();
+  });
+  setInterval(t.pubState, 1000);
+}
+function dropBall(n) {
+  const t = n <= 3 ? trays.A : trays.B, p = n - t.first;
+  if (t.hit[p]) { log("cup " + n + " already latched"); return; }
+  t.hit[p] = 1; t.d[p] = t.thr[p] * 1.6;
+  t.c.publish(T("tray/" + t.k + "/event"), JSON.stringify({ t: "hit", cup: n, d: t.d[p], g: t.g }), { qos: 1 });
+  t.pubState(); log("ball landed in cup " + n);
+}
+function drawCups() {
+  document.getElementById("cups").innerHTML = CUPS.map((n) => `<button class="${leds[n-1] ? "g" : "y"}" onclick="dropBall(${n})">Cup ${n}</button>`).join("");
+}
+drawCups();
+
+// ---------------- launcher ----------------
+const L = { aim: 0, goal: 0, limit: 25, shots: 0, w: ["OFF", "OFF"], tgt: [0, 0], spinAt: 0, servo: [20, 110, 350] };
+const lc = makeClient("launcher");
+const lsay = (m) => lc.publish(T("launcher/log"), m);
+const lstate = () => JSON.stringify({ aim: +L.aim.toFixed(2), goal: L.goal, moving: L.aim !== L.goal ? 1 : 0, limit: L.limit, shoot: 0, shots: L.shots, app: 1,
+  w: [0,1].map((i) => ({ m: L.w[i], us: 0, tgt: L.tgt[i], rpm: L.w[i] === "OFF" ? 0 : 900 + Math.round(Math.random() * 30), run: 1080, cap: 1300 })),
+  servo: L.servo, mac: "F4:12:FA:00:00:1C", ip: "10.0.0.30", rssi: -61, up: Math.floor(performance.now() / 1000) });
+lc.on("connect", () => { lc.subscribe(T("launcher/cmd")); lc.subscribe(T("app/cal")); });
+setInterval(() => { // turret moves 20 deg/s
+  if (L.aim !== L.goal) { const st = 20 * 0.1; L.aim = Math.abs(L.goal - L.aim) <= st ? L.goal : L.aim + Math.sign(L.goal - L.aim) * st; }
+  document.getElementById("lstate").textContent = `aim ${L.aim.toFixed(1)}° → ${L.goal}°, wheels ${L.w.join("/")}, shots ${L.shots}`;
+  lc.connected && lc.publish(T("launcher/state"), lstate(), { retain: true });
+}, 100);
+const clampAim = (d) => Math.max(-L.limit, Math.min(L.limit, d));
+function spin(i, mode, v) { if (L.w[0] === "OFF" && L.w[1] === "OFF") L.spinAt = Date.now(); L.w[i] = mode; L.tgt[i] = v; }
+function fire() {
+  L.shots++;
+  setTimeout(() => {
+    lc.publish(T("launcher/event"), JSON.stringify({ t: "shot", n: L.shots, deg: +L.aim.toFixed(1) }), { qos: 1 });
+    lsay(">> FIRED shot " + L.shots + " at " + L.aim.toFixed(1) + " deg");
+    if (document.getElementById("autoLand").checked && Math.random() * 100 < +document.getElementById("acc").value) {
+      const open = CUPS.filter((n) => !leds[n - 1]);
+      const { cup } = cupAtAngle(cal, L.aim, open.length ? open : CUPS);
+      setTimeout(() => dropBall(cup), 900);
+    }
+  }, 600);
+}
+lc.on("message", (topic, buf) => {
+  const s = buf.toString();
+  if (topic.endsWith("app/cal")) { try { cal = fillCal(JSON.parse(s).cal); } catch {} return; }
+  for (const raw of s.split(";")) {
+    const line = raw.trim(); if (!line) continue;
+    log("launcher ← " + line);
+    if (line.startsWith("shoot")) {
+      const [deg, spinMs = 2000, stop = 1] = line.slice(5).trim().split(/\s+/).map(Number);
+      if (L.w[0] === "OFF" && L.w[1] === "OFF") { lsay("!! Shoot cancelled: the wheels aren't spinning."); continue; }
+      L.goal = clampAim(deg); lsay(">> Shooting at " + deg + " deg...");
+      const wait = setInterval(() => {
+        if (L.aim === L.goal && Date.now() - L.spinAt >= spinMs) { clearInterval(wait); fire(); if (stop) setTimeout(() => { L.w = ["OFF", "OFF"]; }, 700); }
+      }, 50);
+    } else if (line.startsWith("fire")) fire();
+    else if (line.startsWith("off")) L.w = ["OFF", "OFF"];
+    else if (line.startsWith("servo")) { L.servo = line.slice(5).trim().split(/\s+/).map(Number); lsay(">> Pusher saved"); }
+    else if (line[0] === "a") L.goal = clampAim(parseFloat(line.slice(1)));
+    else if (line[0] === "j") L.goal = clampAim(L.goal + parseFloat(line.slice(1)));
+    else if (line[0] === "h") L.goal = 0;
+    else if (line[0] === "z") { L.aim = L.goal = 0; lsay(">> Turret centre set here (0 deg)"); }
+    else if (line[0] === "x") { L.w = ["OFF", "OFF"]; L.goal = L.aim; lsay(">> STOP"); }
+    else if (line[0] === "m") spin(+line[1] - 1, "STEADY", parseInt(line.slice(2)));
+    else if (line[0] === "t") { spin(0, "HOLD-RPM", parseInt(line.slice(2))); spin(1, "HOLD-RPM", parseInt(line.slice(2))); }
+    else if (line[0] === "p") { spin(0, "PULSE", parseInt(line.slice(2))); spin(1, "PULSE", parseInt(line.slice(2))); }
+    else if (line[0] === "b") { const v = parseInt(line.slice(1)); spin(0, "STEADY", v); spin(1, "STEADY", v); }
+  }
+});
+</script>
+</body></html>
