@@ -322,7 +322,7 @@ void help() {
   Serial.println(F("i        LED check: each cup goes yellow then green"));
   Serial.println(F("c2       cup 2's yellow/green are backwards -> swap them (saved)"));
   Serial.println(F("b2       calibrate cup 2 with a ping pong ball (saved)"));
-  Serial.println(F("t2 400   set cup 2's hit threshold by hand (saved)"));
+  Serial.println(F("t2 400   set cup 2's hit threshold by hand (saved); t2 400 + = only count rises"));
   Serial.println(F("h2       mark cup 2 hit / not hit by hand   (h2 1 / h2 0)"));
   Serial.println(F("d        re-find load cells (after moving DT/SCK wires)"));
   Serial.println(F("w        watch live numbers on/off (for tuning)"));
@@ -366,8 +366,12 @@ void handleCommand(String s, bool fromNet) {
   else if (c == 'b') calibrate(p);
   else if (c == 't') {
     if (v2 <= 0) { say(">> Give a number, e.g. t2 400"); return; }
-    cfg.thr[p] = v2; saveCfg(); stateDirty = true;
-    say(">> Cup " + String(cupNum(p)) + " threshold = " + String(v2));
+    cfg.thr[p] = v2;
+    // optional direction: "t2 400 +" = a ball pushes the reading UP (only rises count), "-" = down, nothing = keep
+    if (rest.endsWith("+")) cfg.sign[p] = 1;
+    else if (rest.endsWith("-")) cfg.sign[p] = -1;
+    saveCfg(); stateDirty = true;
+    say(">> Cup " + String(cupNum(p)) + " threshold = " + String(v2) + (cfg.sign[p] ? (cfg.sign[p] > 0 ? ", counts rises only" : ", counts drops only") : ", counts either way"));
   }
   else if (c == 'h') {
     hit[p] = hasV2 ? (v2 != 0) : !hit[p];
