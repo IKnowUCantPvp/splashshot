@@ -412,21 +412,22 @@ function heartbeat() {
 }
 setInterval(heartbeat, 3000);
 
-function onMessage(topic, buf) {
+function onMessage(topic, buf, packet) {
+  const fresh = !(packet && packet.retain);   // a live message, not a replay of the last retained one
   if (!topic.startsWith(settings.root + "/")) return;
   const sub = topic.slice(settings.root.length + 1);
   const text = buf.toString();
   let m;
   if ((m = sub.match(/^tray\/([AB])\/(state|online|event|log)$/))) {
     const k = m[1], b = boards[k];
-    if (m[2] === "online") { b.online = text; if (text === "0") addLog("app", "Tray " + k + " went offline"); }
-    else if (m[2] === "state") { const s = parseJ(text); if (s) { b.state = s; b.seen = Date.now(); if (b.online === null) b.online = "1"; onTrayState(k, s); } }
+    if (m[2] === "online") { b.online = text; if (text === "0" && fresh) addLog("app", "Tray " + k + " went offline"); }
+    else if (m[2] === "state") { const s = parseJ(text); if (s) { b.state = s; b.seen = Date.now(); if (fresh || b.online === null) b.online = "1"; onTrayState(k, s); } }
     else if (m[2] === "event") { const e = parseJ(text); if (e && e.t === "hit") onHit(e.cup, "Tray " + k); }
     else if (m[2] === "log") addLog("tray " + k, text);
   } else if ((m = sub.match(/^launcher\/(state|online|event|log)$/))) {
     const b = boards.L;
-    if (m[1] === "online") { b.online = text; if (text === "0") addLog("app", "Launcher went offline"); }
-    else if (m[1] === "state") { const s = parseJ(text); if (s) { b.state = s; b.seen = Date.now(); if (b.online === null) b.online = "1"; } }
+    if (m[1] === "online") { b.online = text; if (text === "0" && fresh) addLog("app", "Launcher went offline"); }
+    else if (m[1] === "state") { const s = parseJ(text); if (s) { b.state = s; b.seen = Date.now(); if (fresh || b.online === null) b.online = "1"; } }
     else if (m[1] === "event") { const e = parseJ(text); if (e && e.t === "shot") onShot(e); }
     else if (m[1] === "log") addLog("launcher", text);
   } else if (sub === "app/game") {

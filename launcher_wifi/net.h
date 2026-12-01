@@ -102,7 +102,7 @@ void netLoop() {
     netWifiCached = (st == WL_CONNECTED);
     netLastCheck = millis();
     if (netWifiCached) {
-      delay(300);   // let DHCP settle
+      for (int i = 0; i < 20 && WiFi.localIP()[0] == 0; i++) delay(250);   // wait up to 5 s for DHCP
       netReadIp();
       Serial.print("Wi-Fi: connected to "); Serial.print(ssid);
       Serial.print("  IP "); Serial.print(netIp());
@@ -133,6 +133,7 @@ void netLoop() {
     Serial.print("MQTT: connecting to "); Serial.print(MQTT_BROKER); Serial.print(":"); Serial.println(port);
     if (mq->connect(MQTT_BROKER, port)) {
       netMqttFails = 0;
+      netReadIp();   // DHCP is surely done by now
       for (int i = 0; i < netSubCount; i++) mq->subscribe(netRoot + "/" + netSubs[i], 1);
       netPublish(netId + "/online", "1", true, 1);
       Serial.print("MQTT: connected. Topics under "); Serial.println(netRoot);
