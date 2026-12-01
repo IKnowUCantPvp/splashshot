@@ -249,10 +249,10 @@
       </table>
     </div>
     <div class="card">
-      <h2>Step 2 · Find the shot speed</h2>
-      <div class="help" style="margin-bottom:8px">Press <b>Start</b>. Both motors begin at <b>2 (not turning)</b> and the speed creeps up <b>by 0.1 every second</b>.
-      The moment each wheel starts to turn, press its <b>started</b> button. From then on motor 2 rises about half as fast as motor 1 (it's 2.2× stronger), so the wheels stay matched.
-      When the speed looks right, press <b>Stop here</b>: the wheels hold that speed so you can fire a test ball. Nudge it if needed, then <b>Save as shot speed</b>.</div>
+      <h2>Step 2 · Find the shot speed, one motor at a time</h2>
+      <div class="help" style="margin-bottom:8px">Press <b>Ramp</b> on a motor: only that motor runs, starting at 2 (not turning) and going up by the rate below.
+      Press <b>Stop here</b> when it's at the speed you want. It keeps spinning at that speed, and you can nudge it ±0.1. Then do the other motor.
+      When both are set, <b>Spin both</b> and <b>Fire test ball</b>, then <b>Save as shot speed</b>.</div>
       <div class="row">
         <label>Speed-up rate</label>
         <select id="srRate">
@@ -261,19 +261,22 @@
           <option value="0.5">+0.5 every second</option>
         </select>
       </div>
-      <div class="status hot" id="srStatus" style="margin-top:10px;font-size:16px">Not running.</div>
+      <table style="margin-top:8px">
+        <thead><tr><th>Motor</th><th>Speed</th><th></th></tr></thead>
+        <tbody>
+          <tr><td><b>1</b> <span class="mute small">1000 KV</span></td><td><b class="mono" id="sv1" style="font-size:20px">–</b> <span class="small" id="ss1"></span></td>
+            <td style="white-space:nowrap"><button class="b go" data-srramp="1">Ramp</button> <button class="b primary" data-srhold="1">Stop here</button>
+              <button class="b sm" data-srnudge="1" data-d="-1">−0.1</button> <button class="b sm" data-srnudge="1" data-d="1">+0.1</button></td></tr>
+          <tr><td><b>2</b> <span class="mute small">2200 KV</span></td><td><b class="mono" id="sv2" style="font-size:20px">–</b> <span class="small" id="ss2"></span></td>
+            <td style="white-space:nowrap"><button class="b go" data-srramp="2">Ramp</button> <button class="b primary" data-srhold="2">Stop here</button>
+              <button class="b sm" data-srnudge="2" data-d="-1">−0.1</button> <button class="b sm" data-srnudge="2" data-d="1">+0.1</button></td></tr>
+        </tbody>
+      </table>
       <div class="row">
-        <button class="b go big" id="srStart">Start</button>
-        <button class="b big" id="srM1">Motor 1 started</button>
-        <button class="b big" id="srM2">Motor 2 started</button>
-        <button class="b primary big" id="srHold">Stop here</button>
-        <button class="b warn big" data-flyoff="1">Off</button>
-      </div>
-      <div class="row">
-        <button class="b" id="srDown">Slower −1 step</button>
-        <button class="b" id="srUp">Faster +1 step</button>
+        <button class="b go" id="srBoth">Spin both</button>
         <button class="b" id="srFire">Fire test ball</button>
-        <button class="b go" id="srSave">Save as shot speed</button>
+        <button class="b warn" data-flyoff="1">Off</button>
+        <button class="b primary" id="srSave">Save as shot speed</button>
       </div>
       <div class="row small mono" data-wheelinfo="1">–</div>
     </div>
@@ -979,10 +982,13 @@ function showTab(name) {
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === "tab-" + name));
 }
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-flyspin],[data-flyoff],[data-ramp],[data-rampok],[data-dbgcup],[data-goto],[data-cup],[data-zero],[data-ballcal],[data-swap],[data-calaim],[data-caltest],[data-caluse]");
+  const el = e.target.closest("[data-srramp],[data-srhold],[data-srnudge],[data-flyspin],[data-flyoff],[data-ramp],[data-rampok],[data-dbgcup],[data-goto],[data-cup],[data-zero],[data-ballcal],[data-swap],[data-calaim],[data-caltest],[data-caluse]");
   if (!el) return;
   const d = el.dataset;
-  if (d.flyspin) wheelsStart();
+  if (d.srramp) srRamp(+d.srramp);
+  else if (d.srhold) srHold(+d.srhold);
+  else if (d.srnudge) srNudge(+d.srnudge, +d.d);
+  else if (d.flyspin) wheelsStart();
   else if (d.flyoff) wheelsStop();
   else if (d.ramp) rampStart(+d.ramp);
   else if (d.rampok) rampOk(+d.rampok);
@@ -1100,74 +1106,62 @@ function rampOk(m) {
   toast(`Motor ${m} slowest speed saved: ${pct}`);
   render();
 }
-// shot-speed ramp: both motors start at ~0 and creep up. When the user marks a motor as turning,
-// that's its start point; above it, motor 2 rises KV_RATIO as fast as motor 1 so the wheels stay matched.
-const SR_FLOOR = 2;                 // speed to begin at (0 = stopped, 100 = full) (well below where either motor turns)
-const KV_RATIO = 1000 / 2200;
-const sr = { on: false, held: false, timer: null, t0: 0, climb: [SR_FLOOR, SR_FLOOR], start: [null, null], above: 0 };
-function srPcts() {
-  const r = (v) => Math.round(v * 10) / 10;
-  return [
-    r(sr.start[0] === null ? sr.climb[0] : sr.start[0] + sr.above),
-    r(sr.start[1] === null ? sr.climb[1] : sr.start[1] + sr.above * KV_RATIO),
-  ];
-}
-function srSend() { const p = srPcts(); pub("launcher/cmd", `m1 ${pctToUs(p[0])};m2 ${pctToUs(p[1])}`); }
+// shot-speed finder, one motor at a time: ramp it from 2 (still) by the chosen rate, user stops it, nudges ±0.1
+const SR_FLOOR = 2;
+const sr = { motor: 0, ramping: false, spinning: 0, val: [null, null], timer: null };   // spinning: 0 none, 1, 2, or 3 = both
+const r1 = (v) => Math.round(v * 10) / 10;
 function srShow() {
-  const p = srPcts(), secs = sr.t0 ? Math.round((Date.now() - sr.t0) / 1000) : 0;
-  const tag = (i) => (sr.start[i] === null ? '<span class="mute small">(not turning yet)</span>' : '<span class="small" style="color:var(--green)">(turning)</span>');
-  $("srStatus").innerHTML = !sr.on && !sr.held ? "Not running." :
-    `${sr.held ? "<b>Holding</b>" : "Speeding up… " + secs + " s"}<br>motor 1 <b>${p[0]}</b> ${tag(0)} · motor 2 <b>${p[1]}</b> ${tag(1)}`;
-  $("srM1").disabled = !sr.on || sr.start[0] !== null;
-  $("srM2").disabled = !sr.on || sr.start[1] !== null;
+  for (const m of [1, 2]) {
+    const v = sr.val[m - 1];
+    $("sv" + m).textContent = v === null ? "–" : v.toFixed(1);
+    const on = sr.spinning === m || sr.spinning === 3;
+    $("ss" + m).innerHTML = sr.ramping && sr.motor === m ? '<span style="color:var(--accent)">ramping…</span>'
+      : on ? '<span style="color:var(--green)">spinning</span>' : v === null ? "" : '<span class="mute">set</span>';
+  }
 }
-function srStep(dir) {   // one rate-step up (+1) or down (-1)
-  const rate = +$("srRate").value;
-  const anyStarted = sr.start[0] !== null || sr.start[1] !== null;
-  if (anyStarted) sr.above = Math.max(0, sr.above + dir * rate);
-  for (const i of [0, 1]) if (sr.start[i] === null) sr.climb[i] = Math.max(0, sr.climb[i] + dir * rate);
-}
+function srSendMotor(m) { pub("launcher/cmd", `m${m} ${pctToUs(sr.val[m - 1])}`); }
+function srCap(m) { const L = boards.L.state; return L ? usToPct(L.w[m - 1].cap) : (m === 1 ? 30 : 25); }
 function srTick() {
-  if (!sr.on) return;
-  const p = srPcts(), L = boards.L.state;
-  const cap1 = L ? usToPct(L.w[0].cap) : 30, cap2 = L ? usToPct(L.w[1].cap) : 25;
-  if (p[0] >= cap1 || p[1] >= cap2) { srHoldNow(); toast("Reached the safety cap - holding here"); return; }
-  srSend(); srShow();
-  sr.timer = setTimeout(() => { srStep(+1); srTick(); }, 1000);
+  if (!sr.ramping) return;
+  const m = sr.motor;
+  if (sr.val[m - 1] >= srCap(m)) { srHold(m); toast(`Motor ${m} reached its safety cap - holding`); return; }
+  srSendMotor(m); srShow();
+  sr.timer = setTimeout(() => { sr.val[m - 1] = r1(sr.val[m - 1] + +$("srRate").value); srTick(); }, 1000);
 }
-function srMark(i) {
-  if (!sr.on || sr.start[i] !== null) return;
-  const p = srPcts();
-  sr.start[i] = p[i];
-  if (sr.start[1 - i] === null) sr.above = 0;      // first motor turning: start counting matched rise from here
-  launcherCmd(`r${i + 1} ${pctToUs(p[i])}`);       // also save it as that motor's slowest speed
-  addLog("app", `Motor ${i + 1} starts turning at ${p[i]}`);
-  srShow();
-}
-function srHoldNow() { clearTimeout(sr.timer); sr.on = false; sr.held = true; srSend(); srShow(); addLog("app", "Ramp stopped: " + $("srStatus").innerText.replace(/\n/g, " ")); }
-function srStopAll() { clearTimeout(sr.timer); sr.on = false; sr.held = false; srShow(); }
-$("srStart").onclick = () => {
+function srRamp(m) {
   if (!boardLive("L")) { toast("Launcher is offline"); return; }
   rampStop(); clearTimeout(sr.timer);
-  sr.climb = [SR_FLOOR, SR_FLOOR]; sr.start = [null, null]; sr.above = 0;
-  sr.on = true; sr.held = false; sr.t0 = Date.now(); wheelsOn = true; wheelsOnAt = Date.now();
-  addLog("app", `Speed ramp started at ${SR_FLOOR} (motors still)`);
-  srTick();
+  pub("launcher/cmd", "off");                       // only one motor at a time
+  sr.motor = m; sr.ramping = true; sr.spinning = m; sr.val[m - 1] = SR_FLOOR;
+  wheelsOn = true; wheelsOnAt = Date.now();
+  addLog("app", `Ramping motor ${m} from ${SR_FLOOR}`);
+  setTimeout(srTick, 300);
+}
+function srHold(m) {
+  if (!(sr.ramping && sr.motor === m)) return;
+  clearTimeout(sr.timer); sr.ramping = false; srSendMotor(m); srShow();
+  addLog("app", `Motor ${m} held at ${sr.val[m - 1].toFixed(1)}`);
+}
+function srNudge(m, d) {
+  if (sr.val[m - 1] === null) { toast(`Ramp motor ${m} first`); return; }
+  sr.val[m - 1] = Math.max(0, r1(sr.val[m - 1] + d * 0.1));
+  if (sr.spinning === m || sr.spinning === 3) srSendMotor(m);
+  srShow();
+}
+function srStopAll() { clearTimeout(sr.timer); sr.ramping = false; sr.spinning = 0; srShow(); }
+$("srBoth").onclick = () => {
+  if (sr.val[0] === null || sr.val[1] === null) { toast("Set both motors first"); return; }
+  clearTimeout(sr.timer); sr.ramping = false; sr.spinning = 3; wheelsOn = true; wheelsOnAt = Date.now();
+  launcherCmd(`m1 ${pctToUs(sr.val[0])};m2 ${pctToUs(sr.val[1])}`); srShow();
 };
-$("srM1").onclick = () => srMark(0);
-$("srM2").onclick = () => srMark(1);
-$("srHold").onclick = () => { if (sr.on) srHoldNow(); };
-$("srUp").onclick = () => { srStep(+1); if (sr.on) return; sr.held = true; srSend(); srShow(); };
-$("srDown").onclick = () => { srStep(-1); if (sr.on) return; sr.held = true; srSend(); srShow(); };
-$("srFire").onclick = () => { if (!sr.held) { toast("Press Stop here first"); return; } launcherCmd("fire"); };
+$("srFire").onclick = () => { if (!sr.spinning) { toast("Spin the motors first"); return; } launcherCmd("fire"); };
 $("srSave").onclick = () => {
-  if (!sr.on && !sr.held) { toast("Run the ramp first"); return; }
-  if (sr.on) srHoldNow();
-  const p = srPcts();
-  fly.mode = "steady"; fly.w = [p[0], p[1]]; LS.set("fly", fly); showFly();
-  toast(`Saved: motor 1 ${p[0]}, motor 2 ${p[1]}`);
-  addLog("app", `Shot speed saved: motor 1 ${p[0]}, motor 2 ${p[1]}`);
+  if (sr.val[0] === null || sr.val[1] === null) { toast("Set both motors first"); return; }
+  fly.mode = "steady"; fly.w = [sr.val[0], sr.val[1]]; LS.set("fly", fly); showFly();
+  toast(`Saved: motor 1 ${sr.val[0].toFixed(1)}, motor 2 ${sr.val[1].toFixed(1)}`);
+  addLog("app", `Shot speed saved: motor 1 ${sr.val[0].toFixed(1)}, motor 2 ${sr.val[1].toFixed(1)}`);
 };
+srShow();
 
 $("btnShoot").onclick = () => {
   const L = boards.L.state, deg = L ? L.goal : 0;
