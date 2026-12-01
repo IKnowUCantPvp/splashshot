@@ -249,7 +249,33 @@
       </table>
     </div>
     <div class="card">
-      <h2>Step 2 · Set the shot speed</h2>
+      <h2>Step 2 · Find the shot speed</h2>
+      <div class="help" style="margin-bottom:8px">Press <b>Start</b>. Both wheels begin at their slowest speed and speed up <b>very gradually</b>, kept matched (motor 2 rises about half as fast because it's 2.2× stronger).
+      When the speed looks right, press <b>Stop here</b>: the wheels hold that speed so you can fire a test ball. Nudge it if needed, then <b>Save as shot speed</b>.</div>
+      <div class="row">
+        <label>Speed-up rate</label>
+        <select id="srRate">
+          <option value="0.1">Very slow (+0.1% / s)</option>
+          <option value="0.25" selected>Slow (+0.25% / s)</option>
+          <option value="0.5">Medium (+0.5% / s)</option>
+        </select>
+      </div>
+      <div class="status hot" id="srStatus" style="margin-top:10px;font-size:16px">Not running.</div>
+      <div class="row">
+        <button class="b go big" id="srStart">Start</button>
+        <button class="b primary big" id="srHold">Stop here</button>
+        <button class="b warn big" data-flyoff="1">Off</button>
+      </div>
+      <div class="row">
+        <button class="b" id="srDown">Slower −1 step</button>
+        <button class="b" id="srUp">Faster +1 step</button>
+        <button class="b" id="srFire">Fire test ball</button>
+        <button class="b go" id="srSave">Save as shot speed</button>
+      </div>
+      <div class="row small mono" data-wheelinfo="1">–</div>
+    </div>
+    <div class="card">
+      <h2>Step 3 · Shot speed (fine-tune by hand)</h2>
       <div class="row">
         <div class="seg" id="flyModeSeg">
           <button data-fm="steady">Steady</button><button data-fm="pulse">Pulse (slower)</button><button data-fm="hold">Hold RPM</button>
@@ -987,7 +1013,7 @@ document.addEventListener("change", (e) => {
 ["cDist", "cSpace", "cFacing", "cTurn", "cCenter", "cMode", "cW2", "cP0", "cP1", "cP2", "cSpin", "cStop"].forEach((id) => $(id).addEventListener("change", readCalInputs));
 $("btnClearTrims").onclick = async () => { if (!(await ask("Clear every cup's angle and power trim?"))) return; for (const n of CUPS) cal.trims[n] = { deg: 0, pow: 0 }; renderCalTable(true); calChanged(); };
 
-$("btnStop").onclick = () => { rampStop(); wheelsOn = false; launcherCmd("x"); if (auto.on) autoPause("STOP pressed."); toast("STOP sent"); };
+$("btnStop").onclick = () => { rampStop(); srStopAll(); wheelsOn = false; launcherCmd("x"); if (auto.on) autoPause("STOP pressed."); toast("STOP sent"); };
 $("btnStart").onclick = () => { startGame(); toast("New game - hands off while it zeros"); };
 $("btnZero").onclick = $("btnZero2").onclick = () => { trayCmd("z"); toast("Zeroing - hands off"); };
 $("btnLedCheck").onclick = () => trayCmd("i");
@@ -1044,8 +1070,8 @@ $("w2").addEventListener("input", () => { fly.w[1] = +$("w2").value; flyChanged(
 $("pulsePct").addEventListener("input", () => { fly.pulse = +$("pulsePct").value; flyChanged(); });
 $("holdRpm").addEventListener("input", () => { fly.hold = +$("holdRpm").value; flyChanged(); });
 $("flyModeSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; fly.mode = b.dataset.fm; flyChanged(); });
-function wheelsStart() { rampStop(); wheelsOn = true; wheelsOnAt = Date.now(); launcherCmd(flyCmd()); render(); }
-function wheelsStop() { rampStop(); wheelsOn = false; clearTimeout(wheelTimer); launcherCmd("off"); render(); }
+function wheelsStart() { rampStop(); srStopAll(); wheelsOn = true; wheelsOnAt = Date.now(); launcherCmd(flyCmd()); render(); }
+function wheelsStop() { rampStop(); srStopAll(); wheelsOn = false; clearTimeout(wheelTimer); launcherCmd("off"); render(); }
 
 // find a motor's slowest speed: creep the throttle up until the user says it's turning
 const ramp = { motor: 0, pct: 0, timer: null };
@@ -1058,7 +1084,7 @@ function rampTick() {
   ramp.timer = setTimeout(() => { ramp.pct = Math.round((ramp.pct + 0.5) * 10) / 10; rampTick(); }, 700);
 }
 function rampStart(m) {
-  rampStop(); wheelsOn = false; launcherCmd("off");
+  rampStop(); srStopAll(); wheelsOn = false; launcherCmd("off");
   ramp.motor = m; ramp.pct = 2;
   addLog("app", `Finding motor ${m}'s slowest speed - press "It's spinning" when it turns steadily`);
   setTimeout(rampTick, 400);
@@ -1071,6 +1097,53 @@ function rampOk(m) {
   toast(`Motor ${m} slowest speed saved: ${pct}%`);
   render();
 }
+// shot-speed ramp: start at each motor's slowest, rise slowly, keep the two wheels matched
+const sr = { on: false, held: false, k: 0, timer: null, t0: 0 };
+const KV_RATIO = 1000 / 2200;     // motor 2 gets this fraction of motor 1's rise
+function srBase() {
+  const L = boards.L.state;
+  return L ? [usToPct(L.w[0].run), usToPct(L.w[1].run)] : [8, 12];
+}
+function srPcts() {
+  const b = srBase();
+  return [Math.round((b[0] + sr.k) * 10) / 10, Math.round((b[1] + sr.k * KV_RATIO) * 10) / 10];
+}
+function srSend() { const p = srPcts(); pub("launcher/cmd", `m1 ${pctToUs(p[0])};m2 ${pctToUs(p[1])}`); }
+function srShow() {
+  const p = srPcts(), secs = sr.t0 ? Math.round((Date.now() - sr.t0) / 1000) : 0;
+  $("srStatus").innerHTML = !sr.on && !sr.held ? "Not running." :
+    `${sr.held ? "<b>Holding</b>" : "Speeding up…"} motor 1 <b>${p[0]}%</b> · motor 2 <b>${p[1]}%</b> <span class="mute small">(+${Math.round(sr.k * 100) / 100}% over slowest${sr.held ? "" : ", " + secs + " s"})</span>`;
+}
+function srTick() {
+  if (!sr.on) return;
+  const p = srPcts(), L = boards.L.state;
+  const cap1 = L ? usToPct(L.w[0].cap) : 30, cap2 = L ? usToPct(L.w[1].cap) : 25;
+  if (p[0] >= cap1 || p[1] >= cap2) { srHoldNow(); toast("Reached the safety cap - holding here"); return; }
+  srSend(); srShow();
+  sr.timer = setTimeout(() => { sr.k += +$("srRate").value; srTick(); }, 1000);
+}
+function srHoldNow() { clearTimeout(sr.timer); sr.on = false; sr.held = true; srSend(); srShow(); addLog("app", "Ramp stopped: " + $("srStatus").innerText); }
+function srStopAll() { clearTimeout(sr.timer); sr.on = false; sr.held = false; srShow(); }
+$("srStart").onclick = () => {
+  if (!boardLive("L")) { toast("Launcher is offline"); return; }
+  rampStop(); clearTimeout(sr.timer);
+  sr.k = 0; sr.on = true; sr.held = false; sr.t0 = Date.now(); wheelsOn = true; wheelsOnAt = Date.now();
+  addLog("app", "Speed ramp started from each motor's slowest speed");
+  srTick();
+};
+$("srHold").onclick = () => { if (sr.on) srHoldNow(); };
+$("srUp").onclick = () => { sr.k += +$("srRate").value; if (sr.on) return; sr.held = true; srSend(); srShow(); };
+$("srDown").onclick = () => { sr.k = Math.max(0, sr.k - +$("srRate").value); if (sr.on) return; sr.held = true; srSend(); srShow(); };
+$("srFire").onclick = () => { if (!sr.held) { toast("Press Stop here first"); return; } launcherCmd("fire"); };
+$("srSave").onclick = () => {
+  if (!sr.on && !sr.held) { toast("Run the ramp first"); return; }
+  if (sr.on) srHoldNow();
+  const p = srPcts();
+  fly.mode = "steady"; fly.w = [p[0], p[1]]; LS.set("fly", fly); showFly();
+  toast(`Saved: motor 1 ${p[0]}%, motor 2 ${p[1]}%`);
+  addLog("app", `Shot speed saved: motor 1 ${p[0]}%, motor 2 ${p[1]}%`);
+};
+
 $("btnShoot").onclick = () => {
   const L = boards.L.state, deg = L ? L.goal : 0;
   wheelsOn = true; wheelsOnAt = Date.now();
