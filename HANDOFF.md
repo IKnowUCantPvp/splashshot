@@ -1,6 +1,6 @@
 # SplashShot handoff: everything you need to take over
 
-Written Dec 2, 2026. The working code is on the **`wifi-mqtt`** branch of
+Written Dec 2, 2026. The working code is on **`main`** of
 https://github.com/IKnowUCantPvp/splashshot. The hardware wiring reference is the team's
 `SplashShot_Project_Log.md`: pins, load cell colours, ULN2003 LED driver, launcher power.
 
@@ -11,7 +11,6 @@ https://github.com/IKnowUCantPvp/splashshot. The hardware wiring reference is th
 ```bash
 git clone https://github.com/IKnowUCantPvp/splashshot.git
 cd splashshot
-git checkout wifi-mqtt
 ```
 
 **Arduino tools**, either one:
