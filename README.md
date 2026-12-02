@@ -1,5 +1,7 @@
 # SplashShot - Wi-Fi version (Dec 1, demo day)
 
+**Taking over? Read [HANDOFF.md](HANDOFF.md) first.** It covers setup, Wi-Fi, board MACs, current status and every command.
+
 Three UNO R4 WiFi boards talk to one app through a free cloud MQTT broker (broker.hivemq.com).
 Every board connects **out** to the broker, and so does the app, so it works on AirPennNet-Device,
 where devices can't see each other, and from a phone on cellular.
